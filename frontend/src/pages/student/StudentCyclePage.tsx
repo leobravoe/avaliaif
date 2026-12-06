@@ -4,19 +4,27 @@ import { useActor } from '../../contexts/AuthContext.tsx'
 import { useAsync } from '../../hooks/useAsync.ts'
 import { useLiveCycle } from '../../hooks/useLiveCycle.ts'
 import { getClass, getCycle, listMyAssignments, listMyEvaluations, listStudentProjects } from '../../services/operations.ts'
+import { MINUTE, cachedRead } from '../../services/readCache.ts'
 import { Alert, Spinner } from '../../components/ui/index.tsx'
 import { StudentCycleView } from '../../components/student/StudentCycleView.tsx'
 import { studentRoutes } from '../../components/student/nav.tsx'
 
-/** Carrega o necessário para o painel do aluno: ~uma dezena de leituras por visita. */
+/**
+ * Carrega o necessário para o painel do aluno e para o formulário de avaliação. Turma, projetos e
+ * atribuições quase não mudam durante o ciclo: ficam no cache da aba por alguns minutos, e ir do
+ * painel ao formulário e voltar custa só as leituras do ciclo e das próprias avaliações (1 + uma
+ * por projeto avaliado: 5 na turma fictícia de 30), não as 16 da primeira visita.
+ */
 const useStudentCycle = (classId: string, cycleId: string) => {
   const actor = useActor()
   return useAsync(async () => {
+    const key = `${classId}/${cycleId}/${actor.email}`
     const [turma, cycle, { projects, ownProjectIds }, assignments, evaluations] = await Promise.all([
-      getClass(db, classId),
+      cachedRead(`turma/${classId}`, 10 * MINUTE, () => getClass(db, classId)),
       getCycle(db, classId, cycleId),
-      listStudentProjects(db, actor, classId, cycleId),
-      listMyAssignments(db, actor, classId, cycleId),
+      cachedRead(`aluno/projetos/${key}`, 10 * MINUTE, () => listStudentProjects(db, actor, classId, cycleId)),
+      // Uma dispensa registrada pelo servidor aparece em até 5 minutos (ou ao recarregar a página).
+      cachedRead(`aluno/atribuicoes/${key}`, 5 * MINUTE, () => listMyAssignments(db, actor, classId, cycleId)),
       listMyEvaluations(db, actor, classId, cycleId),
     ])
     return { turma, cycle, projects, ownProjectIds, assignments, evaluations }

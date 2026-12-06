@@ -5,7 +5,8 @@ import { classColor, hasClassColor } from '@avaliaif/shared'
 import { db } from '../../config/firebase.ts'
 import { useActor } from '../../contexts/AuthContext.tsx'
 import { useAction, useAsync } from '../../hooks/useAsync.ts'
-import { countPendingJoinRequests, createClass, listOwnClasses } from '../../services/operations.ts'
+import { countPendingJoinRequests, createClass } from '../../services/operations.ts'
+import { listOwnClassesCached } from '../../services/cachedReads.ts'
 import { PageHeader } from '../../components/layout/Shell.tsx'
 import { Alert, Badge, Button, Card, Checkbox, ColorDot, Empty, Modal, Spinner, cx } from '../../components/ui/index.tsx'
 import { ClassForm } from './ClassForm.tsx'
@@ -14,7 +15,7 @@ import { HelpVideo } from '../../components/ui/HelpVideo.tsx'
 const ClassesPage = () => {
   const actor = useActor()
   const navigate = useNavigate()
-  const classes = useAsync(() => listOwnClasses(db, actor), [actor.uid])
+  const classes = useAsync(() => listOwnClassesCached(actor), [actor.uid])
   // Pedidos de inclusão pendentes, por turma ativa (uma leitura de contagem cada). Uma contagem que
   // falhar só deixa o cartão sem o selo; a aba Pedidos da turma mostra o erro.
   const pending = useAsync(async () => {

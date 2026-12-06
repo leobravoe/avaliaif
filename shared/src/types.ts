@@ -85,6 +85,8 @@ interface JoinRequestDoc<T = TimestampLike> {
   decidedBy: string | null
   decidedByEmail: string | null
   decidedAt: T | null
+  /** Quantas vezes o aluno pediu inclusão nesta turma (limitado a MAX_JOIN_REQUESTS). Ausente nos pedidos antigos. */
+  asks?: number
 }
 
 interface Criterion {
@@ -231,6 +233,8 @@ interface EvaluationDoc<T = TimestampLike> {
   feedback: Feedback
   criteriaVersion: number
   revision: number
+  /** Gravações deste documento, rascunhos incluídos (limitado a MAX_EVALUATION_WRITES). Ausente nas antigas. */
+  writes?: number
   submittedAt: T | null
   createdAt: T
   updatedAt: T

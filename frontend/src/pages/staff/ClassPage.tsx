@@ -36,13 +36,12 @@ import {
   setClassListed,
   listCycles,
   listMembers,
-  listOwnClasses,
-  listTemplates,
   setMemberStatus,
   setClassEditors,
   leaveClass,
   updateClass,
 } from '../../services/operations.ts'
+import { listOwnClassesCached, listTemplatesCached } from '../../services/cachedReads.ts'
 import { PageHeader } from '../../components/layout/Shell.tsx'
 import { Alert, Badge, Button, Card, Checkbox, ColorDot, Empty, Field, Input, Modal, Select, Spinner, Tabs, Textarea } from '../../components/ui/index.tsx'
 import { ClassForm } from './ClassForm.tsx'
@@ -234,8 +233,8 @@ const CyclesTab = ({ classId, classActive }: { classId: string; classActive: boo
   const actor = useActor()
   const navigate = useNavigate()
   const cycles = useAsync(() => listCycles(db, classId, false), [classId])
-  const templates = useAsync(() => listTemplates(db, actor), [actor.uid])
-  const classes = useAsync(() => listOwnClasses(db, actor), [actor.uid])
+  const templates = useAsync(() => listTemplatesCached(actor), [actor.uid])
+  const classes = useAsync(() => listOwnClassesCached(actor), [actor.uid])
   const action = useAction()
   const [creating, setCreating] = useState(false)
   const [form, setForm] = useState({ title: '', templateId: '', startAt: toLocalInput(new Date()), endAt: toLocalInput(inDays(7)) })

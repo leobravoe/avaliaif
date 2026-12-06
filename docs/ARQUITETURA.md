@@ -90,6 +90,18 @@ A abertura ocorre em três fases: congelar (`opening`), gravar participantes e a
 
 Cota diária do Spark: 50 mil leituras e 20 mil escritas. Um ciclo completo de 30 alunos consome cerca de 300 escritas (abertura 152, envios 120, publicação ~10). As telas carregam sob demanda, sem listeners globais, e oferecem o botão "Atualizar". As medições vêm do teste "custos de leitura" e da contagem das consultas das telas.
 
+Proteção da cota ([DECISIONS](DECISIONS.md), 06/12/2026):
+
+| Item | Valor |
+| --- | --- |
+| Gravações por avaliação (`writes`) | 50; rascunhos até 40 |
+| Gravações por voto do público geral (`revision`) | 20 |
+| Pedidos de inclusão por aluno e turma (`asks`) | 10 |
+| Regravação do perfil | a cada 10 min nas regras; 60 min no navegador |
+| Cache de leituras na aba (`services/readCache.ts`) | turma e projetos 10 min, atribuições 5 min, votação pública 2 min; esvaziado por qualquer ação, "Atualizar", F5 e saída |
+
+Com o cache, ir do painel do aluno ao formulário e voltar relê só o ciclo e as próprias avaliações: 5 documentos na turma fictícia de 30 (4 avaliações por aluno), em vez de 16. Os números das regras são repetidos em `shared/src/constants.ts` e conferidos pelo teste `quota.test.ts`.
+
 ## Hospedagem
 
 O build do Vite usa `base: /avaliaif/` e `BrowserRouter` com endereços limpos. Como o GitHub Pages não reescreve rotas, o build publica cópias do `index.html` como `entrar.html`, `servidor.html` e `aluno.html` (status 200 nas rotas fixas) e como `404.html` (qualquer outro caminho carrega o app, com status 404). Links gerados pelo app para abrir de fora (QR Codes, links de votação, iframe do modo celular) usam `?rota=/caminho` na raiz, convertido ao abrir (`frontend/src/routing.ts`). Depois da primeira visita, um service worker (`frontend/public/sw.js`) responde às navegações para caminhos profundos com a raiz do site, então o F5 não recebe 404. Links antigos com `#/` são convertidos ao abrir o site. O workflow [pages.yml](../.github/workflows/pages.yml) publica `frontend/dist` a cada push em `main`. A configuração Web do Firebase vem das variáveis do repositório `VITE_FIREBASE_*`; `VITE_GOOGLE_CLIENT_ID` ativa o botão do Google Identity Services no login. São valores públicos: a proteção está nas regras. O domínio `leobravoe.github.io` precisa constar nos domínios autorizados do Authentication.

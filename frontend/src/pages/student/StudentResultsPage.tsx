@@ -3,6 +3,7 @@ import { db } from '../../config/firebase.ts'
 import { useActor } from '../../contexts/AuthContext.tsx'
 import { useAsync } from '../../hooks/useAsync.ts'
 import { getClass, getCycle, loadPublishedResults } from '../../services/operations.ts'
+import { MINUTE, cachedRead } from '../../services/readCache.ts'
 import { PageHeader } from '../../components/layout/Shell.tsx'
 import { Alert, Badge, Empty, Spinner } from '../../components/ui/index.tsx'
 import { StudentResultsView } from '../../components/student/StudentResultsView.tsx'
@@ -16,9 +17,13 @@ const StudentResultsPage = () => {
   const [audience, setAudience] = useAudienceParam()
   const { tab, invalid, pathOf, select } = useRouteTab(RESULT_TABS, 'mine', studentResultsPath(classId, cycleId), true)
   const data = useAsync(async () => {
-    const [turma, cycle] = await Promise.all([getClass(db, classId), getCycle(db, classId, cycleId)])
-    if (!cycle.activePublicationId) return { turma, cycle, published: null }
-    return { turma, cycle, published: await loadPublishedResults(db, actor, classId, cycleId, cycle.activePublicationId) }
+    const [turma, cycle] = await Promise.all([cachedRead(`turma/${classId}`, 10 * MINUTE, () => getClass(db, classId)), getCycle(db, classId, cycleId)])
+    const publicationId = cycle.activePublicationId
+    if (!publicationId) return { turma, cycle, published: null }
+    // Uma versão publicada não muda; o ciclo, lido a cada visita, diz qual versão está ativa.
+    const published = await cachedRead(`aluno/resultados/${classId}/${cycleId}/${publicationId}/${actor.email}`, 10 * MINUTE,
+      () => loadPublishedResults(db, actor, classId, cycleId, publicationId))
+    return { turma, cycle, published }
   }, [classId, cycleId, actor.email])
 
   if (invalid) return <Navigate to={pathOf('mine')} replace />

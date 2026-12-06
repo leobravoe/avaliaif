@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom'
 import { ChevronRight, LogOut, ShieldCheck } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext.tsx'
 import { useEmulators } from '../../config/firebase.ts'
-import { Modal } from '../ui/index.tsx'
+import { Alert, Modal } from '../ui/index.tsx'
+import { formatQuotaReset, useQuotaExhausted } from '../../services/quota.ts'
 
 interface Crumb {
   label: string
@@ -37,8 +38,30 @@ const Shell = ({ children }: { children: ReactNode }) => {
         </div>
         {useEmulators && <p className="bg-amber-400 px-4 py-1 text-center text-xs font-semibold text-amber-950">Emuladores locais — dados fictícios</p>}
       </header>
-      <main id="conteudo" className="mx-auto w-full max-w-6xl flex-1 px-4 py-6">{children}</main>
+      <main id="conteudo" className="mx-auto w-full max-w-6xl flex-1 px-4 py-6">
+        <QuotaNotice staff={role === 'staff'} />
+        {children}
+      </main>
       <AppFooter />
+    </div>
+  )
+}
+
+/**
+ * Aviso geral quando a cota diária gratuita do Firestore acaba (qualquer operação recusada com
+ * `resource-exhausted` nesta aba). Some sozinho depois da renovação, ao recarregar a página.
+ */
+const QuotaNotice = ({ staff }: { staff: boolean }) => {
+  const until = useQuotaExhausted()
+  if (until === null) return null
+  const time = formatQuotaReset(new Date(until))
+  return (
+    <div className="no-print mb-6">
+      <Alert tone="pending" title="Limite diário de uso atingido">
+        {staff
+          ? `O AvaliaIF usou toda a cota gratuita diária do Firebase (plano Spark). Nenhum dado foi perdido: leituras e gravações voltam a funcionar por volta das ${time}. O consumo aparece no console do Firebase, em Firestore › Uso. Se acontecer com frequência, avise o responsável pelo AvaliaIF.`
+          : `O AvaliaIF atingiu o limite diário gratuito de uso. Não é um problema da sua conta: avaliações que não foram enviadas ficam guardadas neste navegador. Volte depois das ${time} e envie de novo.`}
+      </Alert>
     </div>
   )
 }

@@ -6,6 +6,7 @@ import { auth, db } from '../../config/firebase.ts'
 import { useActor } from '../../contexts/AuthContext.tsx'
 import { useAction, useAsync } from '../../hooks/useAsync.ts'
 import { type WithId, cancelJoinRequest, listClassDirectory, listMyClasses, listMyJoinRequests, requestToJoin } from '../../services/operations.ts'
+import { MINUTE, cachedRead } from '../../services/readCache.ts'
 import { PageHeader } from '../../components/layout/Shell.tsx'
 import { Alert, Badge, Button, Card, ColorDot, Empty, Field, Input, Modal, Spinner, Textarea, type Tone } from '../../components/ui/index.tsx'
 
@@ -36,7 +37,12 @@ const FindClassesPage = () => {
   const actor = useActor()
   const action = useAction()
   const data = useAsync(async () => {
-    const [directory, requests, mine] = await Promise.all([listClassDirectory(db), listMyJoinRequests(db, actor), listMyClasses(db, actor)])
+    // Diretório e turmas do aluno ficam no cache da aba (pedir ou cancelar esvazia); os pedidos são lidos sempre.
+    const [directory, requests, mine] = await Promise.all([
+      cachedRead('diretorio', 5 * MINUTE, () => listClassDirectory(db)),
+      listMyJoinRequests(db, actor),
+      cachedRead(`aluno/turmas/${actor.email}`, 10 * MINUTE, () => listMyClasses(db, actor)),
+    ])
     return { directory, requests, memberOf: new Set(mine.map((item) => item.id)) }
   }, [actor.email])
   const [filter, setFilter] = useState('')

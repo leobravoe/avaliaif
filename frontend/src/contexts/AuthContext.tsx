@@ -4,6 +4,8 @@ import { type Role, roleForEmail } from '@avaliaif/shared'
 import { auth, db, googleProvider, useEmulators } from '../config/firebase.ts'
 import { ensureProfile } from '../services/operations.ts'
 import type { Actor } from '../services/operations.ts'
+import { isQuotaError, reportQuotaExhausted } from '../services/quota.ts'
+import { clearReadCache } from '../services/readCache.ts'
 
 interface AuthState {
   user: User | null
@@ -30,6 +32,8 @@ const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => onAuthStateChanged(auth, async (next) => {
+    // Leituras guardadas de uma conta não servem para outra.
+    clearReadCache()
     if (!next) {
       setUser(null)
       setRole(null)
@@ -45,8 +49,10 @@ const AuthProvider = ({ children }: { children: ReactNode }) => {
     try {
       await ensureProfile(db, next)
       setError(null)
-    } catch {
-      // O perfil é auxiliar; a autorização vem do token verificado pelas regras.
+    } catch (cause) {
+      // O perfil é auxiliar; a autorização vem do token verificado pelas regras. Se a cota diária
+      // acabou, o aviso geral aparece já na entrada.
+      if (isQuotaError(cause)) reportQuotaExhausted()
     }
     setUser(next)
     setRole(derived)

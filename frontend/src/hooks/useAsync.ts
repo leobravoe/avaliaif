@@ -1,4 +1,6 @@
 import { type DependencyList, useCallback, useEffect, useState } from 'react'
+import { clearQuotaExhausted, isQuotaError, quotaMessage, reportQuotaExhausted } from '../services/quota.ts'
+import { clearReadCache } from '../services/readCache.ts'
 
 interface AsyncState<T> {
   data: T | undefined
@@ -11,7 +13,10 @@ const messageOf = (cause: unknown): string => {
   const code = (cause as { code?: string }).code
   if (code === 'permission-denied') return 'Acesso negado. Você não tem permissão para estes dados ou a operação não é permitida neste momento.'
   if (code === 'unavailable') return 'Sem conexão com o servidor. Verifique a internet e tente novamente.'
-  if (code === 'resource-exhausted') return 'A cota gratuita do Firebase foi atingida. Seus dados digitados foram mantidos; tente mais tarde.'
+  if (isQuotaError(cause)) {
+    reportQuotaExhausted()
+    return quotaMessage()
+  }
   if (cause instanceof Error) {
     const details = (cause as { details?: unknown }).details
     return Array.isArray(details) && details.length ? `${cause.message} ${details.join(' ')}` : cause.message
@@ -25,7 +30,7 @@ const useAsync = <T,>(load: () => Promise<T>, deps: DependencyList): AsyncState<
   const [loading, setLoading] = useState(true)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const run = useCallback(load, deps)
-  const reload = useCallback(async () => {
+  const fetchData = useCallback(async () => {
     setLoading(true)
     try {
       setData(await run())
@@ -37,8 +42,13 @@ const useAsync = <T,>(load: () => Promise<T>, deps: DependencyList): AsyncState<
     }
   }, [run])
   useEffect(() => {
-    void reload()
-  }, [reload])
+    void fetchData()
+  }, [fetchData])
+  // "Atualizar" e a releitura depois de gravar ignoram o cache de leituras.
+  const reload = useCallback(async () => {
+    clearReadCache()
+    await fetchData()
+  }, [fetchData])
   return { data, error, loading, reload }
 }
 
@@ -53,12 +63,15 @@ const useAction = () => {
     setNotice(null)
     try {
       await action()
+      clearQuotaExhausted()
       if (success) setNotice(success)
       return true
     } catch (cause) {
       setError(messageOf(cause))
       return false
     } finally {
+      // Depois de qualquer tentativa de gravar, as telas voltam a ler do servidor.
+      clearReadCache()
       setBusy(null)
     }
   }, [])

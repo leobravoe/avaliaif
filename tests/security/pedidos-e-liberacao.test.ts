@@ -88,7 +88,7 @@ const rawSubmit = (s: Person, classId: string, cycleId: string, assignmentId: st
   const batch = writeBatch(s.db)
   batch.set(doc(s.db, 'classes', classId, 'cycles', cycleId, 'evaluations', assignmentId), {
     assignmentId, projectId, evaluatorEmail: s.email, evaluatorUid: s.uid, status: 'submitted',
-    scores: fullScores(9), feedback, criteriaVersion: 1, revision: 1, submittedAt: serverTimestamp(),
+    scores: fullScores(9), feedback, criteriaVersion: 1, revision: 1, writes: 1, submittedAt: serverTimestamp(),
     createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
   })
   batch.update(doc(s.db, 'classes', classId, 'cycles', cycleId), {
@@ -255,7 +255,7 @@ describe('liberação das avaliações por projeto', () => {
 
 const joinRequestDoc = (s: Person, classId: string, overrides: Record<string, unknown> = {}) => ({
   classId, email: s.email, name: `Visitante 90`, message: '', status: 'pending',
-  createdAt: serverTimestamp(), updatedAt: serverTimestamp(), decidedBy: null, decidedByEmail: null, decidedAt: null,
+  createdAt: serverTimestamp(), updatedAt: serverTimestamp(), decidedBy: null, decidedByEmail: null, decidedAt: null, asks: 1,
   ...overrides,
 })
 

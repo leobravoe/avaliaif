@@ -26,6 +26,27 @@ const MAX_CLASS_EDITORS = 10
 /** Mensagem opcional do aluno no pedido de inclusão em uma turma. */
 const MAX_JOIN_MESSAGE_LENGTH = 300
 
+/*
+ * Limites contra o consumo da cota diária do Spark (20 mil escritas). Sem servidor próprio, só as
+ * regras do Firestore limitam quanto um usuário logado grava. Os números são repetidos em
+ * `firestore.rules`; o teste `quota.test.ts` confere as duas listas.
+ */
+/** Gravações (rascunhos e envios) por avaliação obrigatória. Uma avaliação real usa poucas. */
+const MAX_EVALUATION_WRITES = 50
+/** Rascunhos param antes: as últimas gravações ficam reservadas para enviar a avaliação. */
+const MAX_EVALUATION_DRAFT_WRITES = 40
+/** Gravações de um voto do público geral (envio e edições). */
+const MAX_PUBLIC_VOTE_WRITES = 20
+/** Pedidos de inclusão do mesmo aluno na mesma turma (o primeiro e os renovados após cancelar). */
+const MAX_JOIN_REQUESTS = 10
+/** Intervalo mínimo, nas regras, entre duas atualizações do perfil (último acesso). */
+const PROFILE_WRITE_INTERVAL_MINUTES = 10
+/**
+ * O navegador só regrava o último acesso depois deste intervalo. É maior que o das regras para
+ * tolerar relógio adiantado no computador do usuário.
+ */
+const PROFILE_REFRESH_MINUTES = 60
+
 /**
  * Cores das turmas, no estilo das cores de eventos do Google Agenda. O banco guarda só o `id`,
  * então um tom pode mudar sem migração. A lista de ids é repetida em `firestore.rules`
@@ -162,6 +183,12 @@ export {
   MIN_WAIVER_REASON,
   MAX_CLASS_EDITORS,
   MAX_JOIN_MESSAGE_LENGTH,
+  MAX_EVALUATION_WRITES,
+  MAX_EVALUATION_DRAFT_WRITES,
+  MAX_PUBLIC_VOTE_WRITES,
+  MAX_JOIN_REQUESTS,
+  PROFILE_WRITE_INTERVAL_MINUTES,
+  PROFILE_REFRESH_MINUTES,
   CLASS_COLORS,
   DEFAULT_CLASS_COLOR,
   isClassColorId,
