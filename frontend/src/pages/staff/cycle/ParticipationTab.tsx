@@ -3,7 +3,8 @@ import { RefreshCw } from 'lucide-react'
 import { db } from '../../../config/firebase.ts'
 import { useActor } from '../../../contexts/AuthContext.tsx'
 import { useAction, useAsync } from '../../../hooks/useAsync.ts'
-import { listAssignments, listEvaluations, listParticipants, listPublicEvaluations, waiveAssignment } from '../../../services/operations.ts'
+import { waiveAssignment } from '../../../services/operations.ts'
+import { staffCycleReads } from '../../../services/cachedReads.ts'
 import { Alert, Badge, Button, Checkbox, Field, Input, Modal, Spinner, Textarea } from '../../../components/ui/index.tsx'
 import { formatDateTime } from '../../../utils/format.ts'
 import type { CycleContext } from './types.ts'
@@ -18,14 +19,18 @@ const cellView: Record<CellState, { symbol: string; label: string; className: st
   none: { symbol: '—', label: 'Não se aplica', className: 'text-slate-400' },
 }
 
-/** Carrega a matriz sob demanda (sem listeners), para economizar leituras do plano gratuito. */
+/**
+ * Carrega a matriz sob demanda (sem listeners), para economizar leituras do plano gratuito. As listas
+ * ficam 2 minutos no cache compartilhado com as outras abas; "Atualizar" lê tudo de novo.
+ */
 const useParticipation = (classId: string, cycleId: string) =>
   useAsync(async () => {
+    const reads = staffCycleReads(classId, cycleId)
     const [participants, assignments, evaluations, publicEvaluations] = await Promise.all([
-      listParticipants(db, classId, cycleId),
-      listAssignments(db, classId, cycleId),
-      listEvaluations(db, classId, cycleId),
-      listPublicEvaluations(db, classId, cycleId),
+      reads.participants(),
+      reads.assignments(),
+      reads.evaluations(),
+      reads.publicEvaluations(),
     ])
     return { participants, assignments, evaluations, publicEvaluations }
   }, [classId, cycleId])
@@ -41,6 +46,17 @@ const ParticipationTab = ({ context }: { context: CycleContext }) => {
   const [waiver, setWaiver] = useState<{ ids: string[]; reason: string; students: number } | null>(null)
   const [chosen, setChosen] = useState<Set<string>>(new Set())
   const canWaive = cycle.status === 'open'
+  const [refreshing, setRefreshing] = useState(false)
+  // Em sequência: o ciclo relê (e esvazia o cache), depois a matriz relê e fica guardada para as outras abas.
+  const refreshAll = async () => {
+    setRefreshing(true)
+    try {
+      await context.reload()
+      await data.refresh()
+    } finally {
+      setRefreshing(false)
+    }
+  }
 
   const matrix = useMemo(() => {
     if (!data.data) return []
@@ -80,7 +96,7 @@ const ParticipationTab = ({ context }: { context: CycleContext }) => {
     for (const id of waiver.ids) await waiveAssignment(db, actor, classId, cycleId, id, waiver.reason)
     setWaiver(null)
     setChosen(new Set())
-    await Promise.all([data.reload(), context.reload()])
+    await refreshAll()
   }, 'Dispensa registrada com auditoria.')
 
   if (data.loading && !data.data) return <Spinner />
@@ -94,7 +110,7 @@ const ParticipationTab = ({ context }: { context: CycleContext }) => {
           <Field label="Buscar aluno">{(id) => <Input id={id} value={search} onChange={(e) => setSearch(e.target.value)} />}</Field>
           <Checkbox label="Somente alunos com pendências" checked={onlyPending} onChange={setOnlyPending} />
         </div>
-        <Button variant="secondary" icon={<RefreshCw className="size-4" aria-hidden />} busy={data.loading} onClick={() => void Promise.all([data.reload(), context.reload()])}>Atualizar</Button>
+        <Button variant="secondary" icon={<RefreshCw className="size-4" aria-hidden />} busy={data.loading || refreshing} onClick={() => void refreshAll()}>Atualizar</Button>
       </div>
       {canWaive && matrix.some((row) => row.pending > 0) && (
         <div className="flex flex-wrap items-center gap-2 rounded-lg bg-slate-50 p-3 text-sm">

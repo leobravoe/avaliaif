@@ -34,7 +34,9 @@ const useStudentCycle = (classId: string, cycleId: string) => {
 const StudentCyclePage = () => {
   const { classId = '', cycleId = '' } = useParams()
   const data = useStudentCycle(classId, cycleId)
-  const { cycle, liveError } = useLiveCycle(classId, cycleId, data.data?.cycle)
+  // Quem já enviou todas as avaliações obrigatórias não precisa acompanhar as liberações.
+  const pending = data.data?.assignments.some((item) => item.status === 'pending' && data.data?.evaluations.find((evaluation) => evaluation.id === item.id)?.status !== 'submitted') ?? false
+  const { cycle, liveError } = useLiveCycle(classId, cycleId, data.data?.cycle, pending)
   if (data.loading && !data.data) return <Spinner />
   if (data.error || !data.data || !cycle) return <Alert tone="danger">{data.error ?? 'Ciclo não encontrado.'}</Alert>
   const { turma, projects, ownProjectIds, assignments, evaluations } = data.data

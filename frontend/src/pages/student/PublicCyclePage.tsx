@@ -17,7 +17,9 @@ const PublicCyclePage = () => {
   const { classId = '', cycleId = '' } = useParams()
   const actor = useActor()
   const data = useAsync(() => loadPublicCycleCached(actor, classId, cycleId), [classId, cycleId, actor.email])
-  const live = useLiveCycle(classId, cycleId, data.data && !data.data.member ? data.data.cycle : undefined)
+  // Quem já votou em todos os projetos não precisa acompanhar as liberações.
+  const missing = data.data?.projects?.some((project) => !data.data?.evaluations?.some((item) => item.projectId === project.id)) ?? false
+  const live = useLiveCycle(classId, cycleId, data.data && !data.data.member ? data.data.cycle : undefined, missing)
 
   if (data.loading && !data.data) return <Spinner />
   if (data.error || !data.data) {

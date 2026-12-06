@@ -29,19 +29,17 @@ import {
   createCycle,
   duplicateClass,
   duplicateCycle,
-  getClass,
   importMembers,
   countPendingJoinRequests,
   isClassListed,
   setClassListed,
   listCycles,
-  listMembers,
   setMemberStatus,
   setClassEditors,
   leaveClass,
   updateClass,
 } from '../../services/operations.ts'
-import { listOwnClassesCached, listTemplatesCached } from '../../services/cachedReads.ts'
+import { getClassCached, listMembersCached, listOwnClassesCached, listTemplatesCached } from '../../services/cachedReads.ts'
 import { PageHeader } from '../../components/layout/Shell.tsx'
 import { Alert, Badge, Button, Card, Checkbox, ColorDot, Empty, Field, Input, Modal, Select, Spinner, Tabs, Textarea } from '../../components/ui/index.tsx'
 import { ClassForm } from './ClassForm.tsx'
@@ -53,7 +51,7 @@ import { HelpVideo } from '../../components/ui/HelpVideo.tsx'
 const inDays = (days: number) => new Date(Date.now() + days * 86_400_000)
 
 const MembersTab = ({ classId }: { classId: string }) => {
-  const members = useAsync(() => listMembers(db, classId), [classId])
+  const members = useAsync(() => listMembersCached(classId), [classId])
   const action = useAction()
   const [single, setSingle] = useState({ email: '', name: '' })
   const [text, setText] = useState('')
@@ -424,7 +422,7 @@ const ClassPage = () => {
   const { classId = '' } = useParams()
   const actor = useActor()
   const navigate = useNavigate()
-  const turma = useAsync(() => getClass(db, classId), [classId])
+  const turma = useAsync(() => getClassCached(classId), [classId])
   const action = useAction()
   const { tab, invalid, pathOf, select } = useRouteTab(CLASS_TABS, 'cycles', classPath(classId))
   const [dupOpen, setDupOpen] = useState(false)

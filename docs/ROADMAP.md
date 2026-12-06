@@ -428,6 +428,18 @@ Bateria: `test:unit` 69, typecheck, build e `auditar:console` sem achados.
 
 Próxima pendência: separar a liberação por projeto num documento próprio, para que os envios da turma não gerem uma leitura por aluno com a tela aberta.
 
+## Espelho da liberação e cache do servidor (06/12/2026)
+
+| Entrega | Verificação |
+| --- | --- |
+| **Espelho `release/state`:** igual ao ciclo depois da gravação, conferido nas regras; gravado pela liberação, recolhimento, "Liberar todos", pausa, encerramento, reabertura e abertura no modo por projeto. A tela do aluno ouve o espelho em vez do ciclo e para de ouvir quando não há mais o que avaliar | 5 testes de regras: espelho igual ao ciclo, inalterado por envios, leitura da turma e do público com votação, recusa para quem está de fora, outro servidor e aluno, espelho divergente recusado (mapa, modo, situação, horário, campo extra, outro id, lote com liberação), transições regravam, modo padrão sem espelho. No navegador (emuladores, aluno07): 5 envios simulados no ciclo, 0 leitura; cada liberação, 1 leitura e o botão Avaliar aparece sozinho |
+| **Cache das abas do ciclo do servidor:** listas compartilhadas por 2 minutos; turma e membros compartilhados com a página da turma; manutenção de ciclos antigos uma vez por aba; "Atualizar" relê em sequência | No navegador (prof): Participação 150 leituras na primeira abertura, Avaliações e volta à Participação 0 (antes, 150 a cada volta) |
+| **Perfil e início do aluno:** perfil conferido no máximo a cada 60 min por aba, mesmo com F5; ciclos do início do aluno 2 min | `quota.test.ts` (geração do cache); typecheck |
+
+Bateria: `test:unit` 70, `test:rules` 94, typecheck, build e `auditar:console`.
+
+Próxima pendência: App Check com reCAPTCHA Enterprise, para dificultar leituras e gravações por scripts fora do site.
+
 ## Etapa 11 — implantação
 
 | Item | Situação |

@@ -10,7 +10,7 @@ import {
   PROFILE_WRITE_INTERVAL_MINUTES,
 } from '@avaliaif/shared'
 import { nextQuotaReset } from '../../frontend/src/services/quota.ts'
-import { cachedRead, clearReadCache, invalidateReads } from '../../frontend/src/services/readCache.ts'
+import { cacheGeneration, cachedRead, clearReadCache, invalidateReads } from '../../frontend/src/services/readCache.ts'
 
 const rules = readFileSync(fileURLToPath(new URL('../../firestore.rules', import.meta.url)), 'utf8')
 
@@ -83,5 +83,13 @@ describe('cache de leituras', () => {
     expect(await cachedRead('publico/c1/k1/a@x', 60_000, load)).toBe(4)
     expect(await cachedRead('publico/c2/k1/a@x', 60_000, load)).toBe(3)
     expect(await cachedRead('turma/c1', 60_000, load)).toBe(1)
+  })
+
+  it('conta os esvaziamentos, para a ação saber se já releu a tela depois de gravar', () => {
+    const before = cacheGeneration()
+    invalidateReads(['x'])
+    expect(cacheGeneration()).toBe(before)
+    clearReadCache()
+    expect(cacheGeneration()).toBe(before + 1)
   })
 })

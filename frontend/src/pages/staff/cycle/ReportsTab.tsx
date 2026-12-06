@@ -3,7 +3,8 @@ import { Download } from 'lucide-react'
 import { formatScore, projectCategory, weightedScore } from '@avaliaif/shared'
 import { db } from '../../../config/firebase.ts'
 import { useAction, useAsync } from '../../../hooks/useAsync.ts'
-import { listModeration, listParticipants, listPublications, listStaffGrades, loadPublishedResults, loadReviewInput } from '../../../services/operations.ts'
+import { loadPublishedResults } from '../../../services/operations.ts'
+import { staffCycleReads } from '../../../services/cachedReads.ts'
 import { Alert, Button, Card, Field, Select, Spinner } from '../../../components/ui/index.tsx'
 import { type Table, exportCsv, exportPdf, exportXlsx } from '../../../utils/exporters.ts'
 import { formatDateTime } from '../../../utils/format.ts'
@@ -15,12 +16,13 @@ const round = (value: number | null | undefined) => (typeof value === 'number' ?
 const ReportsTab = ({ context }: { context: CycleContext }) => {
   const { classId, cycleId, cycle, turma } = context
   const data = useAsync(async () => {
+    const reads = staffCycleReads(classId, cycleId)
     const [input, participants, publications, moderation, grades] = await Promise.all([
-      loadReviewInput(db, classId, cycleId),
-      listParticipants(db, classId, cycleId),
-      listPublications(db, classId, cycleId),
-      listModeration(db, classId, cycleId),
-      listStaffGrades(db, classId, cycleId),
+      reads.reviewInput(),
+      reads.participants(),
+      reads.publications(),
+      reads.moderation(),
+      reads.grades(),
     ])
     return { ...input, participants, publications, moderation, grades }
   }, [classId, cycleId])

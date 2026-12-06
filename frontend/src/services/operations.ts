@@ -117,6 +117,7 @@ const classRef = (db: Firestore, classId: string) => doc(db, 'classes', classId)
 const cycleRef = (db: Firestore, classId: string, cycleId: string) => doc(db, 'classes', classId, 'cycles', cycleId)
 const cycleCollection = (db: Firestore, classId: string, cycleId: string, name: string) =>
   collection(db, 'classes', classId, 'cycles', cycleId, name)
+const releaseRef = (db: Firestore, classId: string, cycleId: string) => doc(db, 'classes', classId, 'cycles', cycleId, 'release', 'state')
 const auditRef = (db: Firestore, classId: string) => doc(collection(db, 'classes', classId, 'auditLogs'))
 
 const auditData = (actor: Actor, action: string, cycleId: string, target: string, reason: string) => ({
@@ -881,6 +882,7 @@ const openCycle = async (db: Firestore, actor: Actor, classId: string, cycleId: 
     lastAuditId: audit.id,
     updatedAt: serverTimestamp(),
   })
+  if (projectReleaseMode(cycle.settings) === 'manual') finalBatch.set(releaseRef(db, classId, cycleId), releaseMirror({ ...cycle, status: 'open' }))
   await finalBatch.commit()
   return { participants: plan.participants.length, assignments: plan.assignments.length, warnings: plan.warnings }
 }
@@ -935,6 +937,7 @@ const reopenEditedCycle = async (db: Firestore, actor: Actor, classId: string, c
     lastAuditId: audit.id,
     updatedAt: serverTimestamp(),
   })
+  if (projectReleaseMode(cycle.settings) === 'manual') finalBatch.set(releaseRef(db, classId, cycleId), releaseMirror({ ...cycle, status: 'open' }))
   await finalBatch.commit()
   return { participants: plan.participants.length, assignments: plan.assignments.length, warnings: plan.warnings, reopen: changes }
 }
@@ -958,6 +961,23 @@ const cancelOpening = async (db: Firestore, classId: string, cycleId: string) =>
   }
 }
 
+const WATCHED_STATUSES: CycleDoc['status'][] = ['open', 'editing']
+
+/**
+ * Espelho da liberação (`release/state`), igual ao ciclo depois da gravação: o aluno acompanha este
+ * documento, que não muda a cada envio da turma. Só existe no modo "por projeto", e é regravado
+ * nas transições que o aluno precisa ver (liberações e entrada ou saída da avaliação).
+ */
+const releaseMirror = (cycle: Pick<CycleDoc<Timestamp>, 'status' | 'settings' | 'releasedProjects'>) => ({
+  releasedProjects: cycle.releasedProjects ?? {},
+  mode: projectReleaseMode(cycle.settings),
+  status: cycle.status,
+  updatedAt: serverTimestamp(),
+})
+
+const mirrorsTransition = (before: Pick<CycleDoc, 'status' | 'settings'>, after: Pick<CycleDoc, 'status'>) =>
+  projectReleaseMode(before.settings) === 'manual' && (WATCHED_STATUSES.includes(before.status) || WATCHED_STATUSES.includes(after.status))
+
 /** Transição auditada em transação, para serializar com os envios dos alunos. */
 const auditedTransition = async (
   db: Firestore,
@@ -972,9 +992,12 @@ const auditedTransition = async (
   await runTransaction(db, async (transaction) => {
     const snapshot = await transaction.get(cycleRef(db, classId, cycleId))
     if (!snapshot.exists()) throw new OperationError('Ciclo não encontrado.')
-    const changes = build(snapshot.data() as CycleDoc<Timestamp>)
+    const cycle = snapshot.data() as CycleDoc<Timestamp>
+    const changes = build(cycle)
+    const after = { ...cycle, ...changes } as CycleDoc<Timestamp>
     transaction.set(audit, auditData(actor, action, cycleId, cycleId, reason))
     transaction.update(cycleRef(db, classId, cycleId), { ...changes, lastAuditId: audit.id, updatedAt: serverTimestamp() })
+    if (mirrorsTransition(cycle, after)) transaction.set(releaseRef(db, classId, cycleId), releaseMirror(after))
   })
 }
 
@@ -1052,6 +1075,11 @@ const setProjectRelease = async (db: Firestore, actor: Actor, classId: string, c
       lastRelease: projectId,
       lastAuditId: audit.id,
       updatedAt: serverTimestamp(),
+    })
+    const others = Object.fromEntries(Object.entries(cycle.releasedProjects ?? {}).filter(([id]) => id !== projectId))
+    transaction.set(releaseRef(db, classId, cycleId), {
+      ...releaseMirror(cycle),
+      releasedProjects: released ? { ...others, [projectId]: serverTimestamp() } : others,
     })
   })
 }
@@ -1270,14 +1298,25 @@ const savePublicEvaluation = async (db: Firestore, actor: Actor, classId: string
 
 // ---------------------------------------------------------------- Apuração e publicação
 
-const loadReviewInput = async (db: Firestore, classId: string, cycleId: string) => {
-  const [cycle, projects, assignments, evaluations, publicEvaluations] = await Promise.all([
+type ReviewSources = [
+  CycleDoc<Timestamp>,
+  Awaited<ReturnType<typeof listProjects>>,
+  Awaited<ReturnType<typeof listAssignments>>,
+  Awaited<ReturnType<typeof listEvaluations>>,
+  Awaited<ReturnType<typeof listPublicEvaluations>>,
+]
+
+const loadReviewInput = async (db: Firestore, classId: string, cycleId: string) =>
+  reviewInputFrom(await Promise.all([
     getCycle(db, classId, cycleId),
     listProjects(db, classId, cycleId),
     listAssignments(db, classId, cycleId),
     listEvaluations(db, classId, cycleId),
     listPublicEvaluations(db, classId, cycleId),
-  ])
+  ]))
+
+/** Apuração calculada no navegador a partir das listas já lidas (com ou sem cache). */
+const reviewInputFrom = ([cycle, projects, assignments, evaluations, publicEvaluations]: ReviewSources) => {
   const { all: review, audiences } = computeReviewByAudience({
     criteria: cycle.criteria,
     criteriaVersion: cycle.criteriaVersion,
@@ -1549,6 +1588,8 @@ const deleteTemplate = async (db: Firestore, templateId: string) => {
 }
 
 export {
+  releaseRef,
+  reviewInputFrom,
   OperationError,
   ensureProfile,
   createClass,

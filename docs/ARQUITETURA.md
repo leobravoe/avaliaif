@@ -85,7 +85,7 @@ A abertura ocorre em três fases: congelar (`opening`), gravar participantes e a
 | Comentários | 2.000 caracteres por campo |
 | Escritas por lote | 450 |
 | Leituras do painel do aluno (turma de 30) | ≈ 13 por visita |
-| Leituras da matriz de participação (turma de 30) | ≈ 157 por carregamento |
+| Leituras da matriz de participação (turma de 30) | ≈ 150 na primeira abertura; trocar de aba e voltar, 0 (cache de 2 min) |
 | Leituras da apuração ou publicação | ≈ 130 + 1 por projeto |
 
 Cota diária do Spark: 50 mil leituras e 20 mil escritas. Um ciclo completo de 30 alunos consome cerca de 300 escritas (abertura 152, envios 120, publicação ~10). As telas carregam sob demanda, sem listeners globais, e oferecem o botão "Atualizar". As medições vêm do teste "custos de leitura" e da contagem das consultas das telas.
@@ -98,7 +98,9 @@ Proteção da cota ([DECISIONS](DECISIONS.md), 06/12/2026):
 | Gravações por voto do público geral (`revision`) | 20 |
 | Pedidos de inclusão por aluno e turma (`asks`) | 10 |
 | Regravação do perfil | a cada 10 min nas regras; 60 min no navegador |
-| Cache de leituras na aba (`services/readCache.ts`) | turma e projetos 10 min, atribuições 5 min, votação pública 2 min; esvaziado por "Atualizar", F5, saída e por ações que não dizem o que mudaram; o envio de uma avaliação descarta só o que muda |
+| Cache de leituras na aba (`services/readCache.ts`) | aluno: turma e projetos 10 min, atribuições 5 min, ciclos do início e votação pública 2 min; servidor: turma 10 min, membros 5 min, listas do ciclo 2 min; esvaziado por "Atualizar", F5, saída e por ações que não dizem o que mudaram; o envio de uma avaliação descarta só o que muda |
+| Liberação por projeto ao vivo | a tela do aluno ouve o espelho `release/state`: 0 leitura por envio da turma, 1 por liberação |
+| Perfil | conferido no máximo a cada 60 min por aba, inclusive depois do F5 |
 
 Leituras medidas no navegador (log de depuração do SDK, turma fictícia de 30, aluno com 4 avaliações):
 

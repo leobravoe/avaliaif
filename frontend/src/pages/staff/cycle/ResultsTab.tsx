@@ -4,7 +4,8 @@ import { db } from '../../../config/firebase.ts'
 import { useActor } from '../../../contexts/AuthContext.tsx'
 import { formatDateTime } from '../../../utils/format.ts'
 import { useAction, useAsync } from '../../../hooks/useAsync.ts'
-import { listStaffGrades, loadReviewInput, saveStaffGrade } from '../../../services/operations.ts'
+import { saveStaffGrade } from '../../../services/operations.ts'
+import { staffCycleReads } from '../../../services/cachedReads.ts'
 import { CriteriaRadar, DistributionChart, ScoreBars } from '../../../components/charts/index.tsx'
 import { Alert, Badge, Button, Card, Checkbox, Field, Input, Select, Spinner, Stat } from '../../../components/ui/index.tsx'
 import { AUDIENCE_LABELS, type AudienceFilter } from '../../../components/results/ResultView.tsx'
@@ -15,7 +16,8 @@ import { useAudienceParam, useQueryParam } from '../../../utils/routes.ts'
 const ResultsTab = ({ context }: { context: CycleContext }) => {
   const { classId, cycleId, cycle } = context
   const data = useAsync(async () => {
-    const [input, grades] = await Promise.all([loadReviewInput(db, classId, cycleId), listStaffGrades(db, classId, cycleId)])
+    const reads = staffCycleReads(classId, cycleId)
+    const [input, grades] = await Promise.all([reads.reviewInput(), reads.grades()])
     return { ...input, grades }
   }, [classId, cycleId])
   const action = useAction()

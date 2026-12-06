@@ -35,8 +35,19 @@ const cachedRead = <T>(key: string, ttlMs: number, load: () => Promise<T>): Prom
   return value
 }
 
+let clears = 0
+
 /** Esvazia o cache inteiro (depois de gravar, de "Atualizar" ou ao trocar de conta). */
-const clearReadCache = () => entries.clear()
+const clearReadCache = () => {
+  entries.clear()
+  clears += 1
+}
+
+/**
+ * Quantas vezes o cache foi esvaziado. Uma ação que relê a tela depois de gravar (`reload`) já
+ * esvaziou o cache depois da gravação: o que foi guardado daí em diante está em dia e pode ficar.
+ */
+const cacheGeneration = () => clears
 
 /** Descarta só as chaves que começam por um dos prefixos. */
 const invalidateReads = (prefixes: string[]) => {
@@ -45,4 +56,4 @@ const invalidateReads = (prefixes: string[]) => {
   }
 }
 
-export { cachedRead, clearReadCache, invalidateReads, MINUTE }
+export { cachedRead, clearReadCache, cacheGeneration, invalidateReads, MINUTE }
