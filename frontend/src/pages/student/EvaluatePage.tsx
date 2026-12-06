@@ -8,7 +8,7 @@ import { useActor } from '../../contexts/AuthContext.tsx'
 import { useAction, useAsync } from '../../hooks/useAsync.ts'
 import { useLiveCycle } from '../../hooks/useLiveCycle.ts'
 import { publicEvaluationId, saveEvaluation, savePublicEvaluation } from '../../services/operations.ts'
-import { loadPublicCycleCached } from '../../services/cachedReads.ts'
+import { loadPublicCycleCached, publicCycleKey } from '../../services/cachedReads.ts'
 import { type Crumb, PageHeader } from '../../components/layout/Shell.tsx'
 import { Alert, Badge, Button, Card, Field, Spinner, Textarea, cx } from '../../components/ui/index.tsx'
 import { ScoreInput } from '../../components/score/ScoreInput.tsx'
@@ -56,10 +56,16 @@ interface EvaluationScreenProps {
   released?: boolean
   /** A atualização automática da liberação falhou. */
   liveError?: boolean
+  /**
+   * Chaves do cache de leituras que a gravação torna velhas. Ausente, gravar esvazia o cache todo.
+   * Na avaliação da turma é vazia: turma, projetos e atribuições não mudam, e o ciclo e as avaliações
+   * nunca ficam no cache.
+   */
+  invalidates?: string[]
 }
 
 /** Formulário de avaliação comum à turma (atribuições) e ao público geral (votos opcionais). */
-const EvaluationScreen = ({ storageId, cycle, project, evaluation, crumbs, allowDraft, note, save, afterSubmit, reload, readOnly = false, released = true, liveError = false }: EvaluationScreenProps) => {
+const EvaluationScreen = ({ storageId, cycle, project, evaluation, crumbs, allowDraft, note, save, afterSubmit, reload, readOnly = false, released = true, liveError = false, invalidates }: EvaluationScreenProps) => {
   const action = useAction()
   const [form, setForm] = useState<LocalDraft | null>(null)
   const [dirty, setDirty] = useState(false)
@@ -153,9 +159,10 @@ const EvaluationScreen = ({ storageId, cycle, project, evaluation, crumbs, allow
       setDirty(false)
       setPendingSince(null)
       setServerSavedAt(Date.now())
-      await reload()
+      // Depois do envio a tela sai para o painel, que lê o que precisa; reler aqui seria desperdício.
       if (submit) afterSubmit()
-    }, submit ? 'Avaliação enviada.' : 'Rascunho salvo no servidor. Ele ainda não conta como avaliação concluída.')
+      else await reload()
+    }, submit ? 'Avaliação enviada.' : 'Rascunho salvo no servidor. Ele ainda não conta como avaliação concluída.', { invalidate: invalidates })
     // Envio sem confirmação: a cópia local passa a lembrar a tentativa, mesmo se a aba for fechada.
     if (!saved && submit && !readOnly) {
       const at = Date.now()
@@ -298,7 +305,8 @@ const EvaluatePage = () => {
       liveError={liveError}
       save={(input) => saveEvaluation(db, actor, classId, cycleId, assignmentId, input)}
       afterSubmit={() => navigate(`/aluno/turmas/${classId}/ciclos/${cycleId}`)}
-      reload={data.reload}
+      reload={data.refresh}
+      invalidates={[]}
     />
   )
 }
@@ -334,6 +342,7 @@ const PublicEvaluatePage = () => {
       save={(input) => savePublicEvaluation(db, actor, classId, cycleId, projectId, input)}
       afterSubmit={() => navigate(backTo)}
       reload={data.reload}
+      invalidates={[publicCycleKey(actor, classId, cycleId)]}
     />
   )
 }
