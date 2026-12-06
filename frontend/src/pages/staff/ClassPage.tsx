@@ -45,6 +45,7 @@ import { Alert, Badge, Button, Card, Checkbox, ColorDot, Empty, Field, Input, Mo
 import { ClassForm } from './ClassForm.tsx'
 import { JoinRequestsTab } from './JoinRequestsTab.tsx'
 import { phaseTone, toLocalInput, fromLocalInput, formatDateTime } from '../../utils/format.ts'
+import { deadlineQuotaHint } from '../../services/quota.ts'
 import { CLASS_TABS, classPath, useRouteTab } from '../../utils/routes.ts'
 import { HelpVideo } from '../../components/ui/HelpVideo.tsx'
 
@@ -297,7 +298,7 @@ const CyclesTab = ({ classId, classActive }: { classId: string; classActive: boo
           </Field>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Abertura">{(id) => <Input id={id} type="datetime-local" value={form.startAt} onChange={(e) => setForm({ ...form, startAt: e.target.value })} />}</Field>
-            <Field label="Encerramento">{(id) => <Input id={id} type="datetime-local" value={form.endAt} onChange={(e) => setForm({ ...form, endAt: e.target.value })} />}</Field>
+            <Field label="Encerramento" hint={deadlineQuotaHint(form.endAt)}>{(id, d) => <Input id={id} aria-describedby={d} type="datetime-local" value={form.endAt} onChange={(e) => setForm({ ...form, endAt: e.target.value })} />}</Field>
           </div>
         </div>
       </Modal>

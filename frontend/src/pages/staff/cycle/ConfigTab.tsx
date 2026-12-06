@@ -18,6 +18,7 @@ import { cancelOpening, extendDeadline, listAssignments, listEvaluations, openCy
 import { useAsync } from '../../../hooks/useAsync.ts'
 import { Alert, Button, Card, Checkbox, Field, Input, Modal, Select, Textarea } from '../../../components/ui/index.tsx'
 import { fromLocalInput, toLocalInput } from '../../../utils/format.ts'
+import { deadlineQuotaHint } from '../../../services/quota.ts'
 import type { CycleContext } from './types.ts'
 
 const visibilityHelp: Record<CycleSettings['resultsVisibility'], string> = {
@@ -111,7 +112,7 @@ const ConfigTab = ({ context }: { context: CycleContext }) => {
           <div className="sm:col-span-2"><Field label="Título *">{(id) => <Input id={id} value={form.title} maxLength={200} onChange={(e) => setForm({ ...form, title: e.target.value })} />}</Field></div>
           <div className="sm:col-span-2"><Field label="Descrição e orientações">{(id) => <Textarea id={id} rows={4} value={form.description} maxLength={5000} onChange={(e) => setForm({ ...form, description: e.target.value })} />}</Field></div>
           <Field label="Abertura">{(id) => <Input id={id} type="datetime-local" value={form.startAt} onChange={(e) => setForm({ ...form, startAt: e.target.value })} />}</Field>
-          <Field label="Prazo de encerramento">{(id) => <Input id={id} type="datetime-local" value={form.endAt} onChange={(e) => setForm({ ...form, endAt: e.target.value })} />}</Field>
+          <Field label="Prazo de encerramento" hint={deadlineQuotaHint(form.endAt)}>{(id, d) => <Input id={id} aria-describedby={d} type="datetime-local" value={form.endAt} onChange={(e) => setForm({ ...form, endAt: e.target.value })} />}</Field>
         </fieldset>
         {cycle.status === 'open' && (
           <div className="mt-4"><Button variant="secondary" onClick={() => setExtend({ ...extend, open: true })}>Prorrogar prazo</Button></div>
@@ -291,7 +292,7 @@ const ConfigTab = ({ context }: { context: CycleContext }) => {
         }, 'Prazo prorrogado.')}>Prorrogar</Button>
       }>
         <div className="space-y-3">
-          <Field label="Novo prazo">{(id) => <Input id={id} type="datetime-local" value={extend.endAt} onChange={(e) => setExtend({ ...extend, endAt: e.target.value })} />}</Field>
+          <Field label="Novo prazo" hint={deadlineQuotaHint(extend.endAt)}>{(id, d) => <Input id={id} aria-describedby={d} type="datetime-local" value={extend.endAt} onChange={(e) => setExtend({ ...extend, endAt: e.target.value })} />}</Field>
           <Field label="Justificativa (registrada na auditoria)">{(id) => <Textarea id={id} value={extend.reason} onChange={(e) => setExtend({ ...extend, reason: e.target.value })} />}</Field>
           {action.error && <Alert tone="danger">{action.error}</Alert>}
         </div>

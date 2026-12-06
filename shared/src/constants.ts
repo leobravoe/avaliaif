@@ -39,6 +39,11 @@ const MAX_EVALUATION_DRAFT_WRITES = 40
 const MAX_PUBLIC_VOTE_WRITES = 20
 /** Pedidos de inclusão do mesmo aluno na mesma turma (o primeiro e os renovados após cancelar). */
 const MAX_JOIN_REQUESTS = 10
+/**
+ * Turmas devolvidas por consulta ao diretório. As regras recusam consulta sem limite ou maior: uma
+ * leitura em laço gasta no máximo isto por chamada, em vez de uma leitura por turma visível.
+ */
+const MAX_DIRECTORY_RESULTS = 100
 /** Intervalo mínimo, nas regras, entre duas atualizações do perfil (último acesso). */
 const PROFILE_WRITE_INTERVAL_MINUTES = 10
 /**
@@ -187,6 +192,7 @@ export {
   MAX_EVALUATION_DRAFT_WRITES,
   MAX_PUBLIC_VOTE_WRITES,
   MAX_JOIN_REQUESTS,
+  MAX_DIRECTORY_RESULTS,
   PROFILE_WRITE_INTERVAL_MINUTES,
   PROFILE_REFRESH_MINUTES,
   CLASS_COLORS,

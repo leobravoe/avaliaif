@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Search } from 'lucide-react'
-import { type ClassDirectoryDoc, type JoinRequestDoc, MAX_JOIN_MESSAGE_LENGTH, classColor, hasClassColor } from '@avaliaif/shared'
+import { type ClassDirectoryDoc, type JoinRequestDoc, MAX_DIRECTORY_RESULTS, MAX_JOIN_MESSAGE_LENGTH, classColor, hasClassColor } from '@avaliaif/shared'
 import type { Timestamp } from 'firebase/firestore'
 import { auth, db } from '../../config/firebase.ts'
 import { useActor } from '../../contexts/AuthContext.tsx'
@@ -122,6 +122,9 @@ const FindClassesPage = () => {
             )
           })}
         </ul>
+      )}
+      {directory.length >= MAX_DIRECTORY_RESULTS && (
+        <p className="mt-4 text-sm text-slate-600">Mostrando as {MAX_DIRECTORY_RESULTS} turmas atualizadas mais recentemente. Se a sua não aparece, peça ao servidor que inclua seu e-mail institucional ({actor.email}).</p>
       )}
       <Card className="mt-8" title="Como funciona">
         <ul className="list-disc space-y-1 pl-5 text-sm text-slate-700">

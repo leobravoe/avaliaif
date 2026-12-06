@@ -452,6 +452,16 @@ Depois da publicação (PR #40), o site publicado mostrou 403 na troca do token:
 
 Próxima pendência: acompanhar por alguns dias, na aba APIs do App Check, a proporção de pedidos verificados ao Firestore; perto de 100%, aplicar o App Check ao Firestore.
 
+## Riscos residuais da cota (06/12/2026)
+
+| Entrega | Verificação |
+| --- | --- |
+| Consulta ao diretório de turmas com limite de até 100 nas regras e no cliente, com aviso ao aluno quando há mais | `pedidos-e-liberacao.test.ts` (sem limite, 101 e `count()` recusados; 100 aceito); `quota.test.ts` confere o número nas regras |
+| Aviso nos campos de prazo (criar ciclo, configuração, prorrogação e reabertura) quando o prazo fica a mais de 8 horas da renovação da cota | `quota.test.ts` (`deadlineQuotaHint`) |
+| Token do App Check com 5 dias; registros de leitura do Firestore ligados no Google Cloud; alerta do `glob` dispensado | Console conferido depois de salvar; `gh api` |
+
+Próxima pendência: acompanhar o uso do reCAPTCHA no mês e a proporção de pedidos verificados; aplicar o App Check ao Firestore só com o uso bem abaixo de 10 mil.
+
 ## Etapa 11 — implantação
 
 | Item | Situação |
