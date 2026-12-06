@@ -4,6 +4,7 @@ import type { Timestamp } from 'firebase/firestore'
 import { PageHeader } from '../layout/Shell.tsx'
 import { Alert, Badge, Card, ProgressBar, buttonClass, type Tone } from '../ui/index.tsx'
 import { formatDateTime } from '../../utils/format.ts'
+import { pendingSubmission } from '../../utils/localDraft.ts'
 import { StudentLink, crumbTo, type StudentNav } from './nav.tsx'
 import { EvaluationGuide, ResultsGuide } from './StudentGuides.tsx'
 
@@ -17,7 +18,7 @@ interface StudentCycleViewProps {
   /** Atribuições do aluno (id, projeto e situação). */
   assignments: Array<{ id: string; projectId: string; status: 'pending' | 'waived' }>
   /** Avaliações do aluno, pelo id da atribuição. */
-  evaluations: Array<{ id: string; status: 'draft' | 'submitted' }>
+  evaluations: Array<{ id: string; status: 'draft' | 'submitted'; updatedAt?: { toMillis: () => number } }>
   nav: StudentNav
   /** A atualização automática da liberação falhou: o aluno precisa recarregar a página. */
   liveError?: boolean
@@ -79,6 +80,10 @@ const StudentCycleView = ({ turma, cycle, projects, ownProjectIds, assignments, 
           else if (evaluation) status = { label: 'Rascunho — ainda não conta', tone: 'pending', icon: PencilLine }
           else if (assignment && !released) status = { label: evaluation ? 'Rascunho — aguardando apresentação' : 'Aguardando apresentação', tone: 'neutral', icon: LockKeyhole }
           else if (assignment) status = { label: 'Avaliação pendente', tone: 'pending', icon: CircleDashed }
+          // Envio que não chegou ao servidor (sem rede ou sem cota): as respostas estão neste navegador.
+          if (assignment?.status === 'pending' && pendingSubmission(assignment.id, evaluation?.updatedAt?.toMillis() ?? 0) !== null) {
+            status = { label: 'Envio não concluído — envie de novo', tone: 'danger', icon: CircleDashed }
+          }
           const Icon = status.icon
           return (
             <li key={project.id} className="grid grid-cols-1 gap-3 rounded-xl bg-white p-4 shadow-sm ring-1 ring-slate-200 @2xl:grid-cols-[minmax(0,1fr)_auto] @2xl:items-center">

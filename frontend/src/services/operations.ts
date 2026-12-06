@@ -53,6 +53,11 @@ import {
   type TemplateDoc,
   MAX_CLASS_EDITORS,
   MAX_JOIN_MESSAGE_LENGTH,
+  MAX_EVALUATION_WRITES,
+  MAX_EVALUATION_DRAFT_WRITES,
+  MAX_PUBLIC_VOTE_WRITES,
+  MAX_JOIN_REQUESTS,
+  PROFILE_REFRESH_MINUTES,
   DEFAULT_CLASS_COLOR,
   classColor,
   isClassColorId,
@@ -104,6 +109,7 @@ class OperationError extends Error {
 
 /** Projeto ainda não liberado no modo "por projeto": a mesma recusa das regras, com explicação. */
 const NOT_RELEASED = 'Este projeto ainda não foi liberado para avaliação. Aguarde a apresentação da equipe e a liberação pelo servidor.'
+const WRITES_EXHAUSTED = 'Esta avaliação atingiu o limite de gravações. A última versão enviada continua valendo; se precisar corrigir algo, fale com o servidor.'
 
 const withId = <T>(snapshot: QueryDocumentSnapshot<DocumentData>): WithId<T> => ({ ...(snapshot.data() as T), id: snapshot.id })
 
@@ -130,6 +136,10 @@ const ensureProfile = async (db: Firestore, user: { uid: string; email: string |
   if (!role || !user.email) throw new OperationError('Conta sem domínio institucional autorizado.')
   const ref = doc(db, 'users', user.uid)
   const existing = await getDoc(ref)
+  // Último acesso regravado no máximo a cada hora: as regras recusam intervalos menores que 10 minutos
+  // (cota de escrita), e a folga cobre relógio adiantado no computador.
+  const lastLogin = (existing.data()?.lastLoginAt as Timestamp | undefined)?.toMillis?.()
+  if (existing.exists() && existing.data().role === role && lastLogin !== undefined && Date.now() - lastLogin < PROFILE_REFRESH_MINUTES * 60_000) return role
   const base = {
     email: normalizeEmail(user.email),
     role,
@@ -354,6 +364,8 @@ const requestToJoin = async (db: Firestore, actor: Actor, classId: string, input
   const previous = (await getDoc(ref)).data() as JoinRequestDoc<Timestamp> | undefined
   if (previous?.status === 'pending') throw new OperationError('Seu pedido já foi enviado e aguarda o servidor.')
   if (previous?.status === 'rejected') throw new OperationError('O servidor recusou seu pedido. Converse com ele se achar que houve engano.')
+  const asks = previous ? (previous.asks ?? 1) + 1 : 1
+  if (asks > MAX_JOIN_REQUESTS) throw new OperationError('Você já pediu inclusão nesta turma muitas vezes. Converse com o servidor responsável.')
   await setDoc(ref, {
     classId,
     email,
@@ -365,6 +377,7 @@ const requestToJoin = async (db: Firestore, actor: Actor, classId: string, input
     decidedBy: null,
     decidedByEmail: null,
     decidedAt: null,
+    asks,
   })
 }
 
@@ -1157,6 +1170,9 @@ const saveEvaluation = async (db: Firestore, actor: Actor, classId: string, cycl
     if (previous?.status === 'submitted' && !input.submit) throw new OperationError('Uma avaliação enviada não volta a rascunho.')
     if (previous?.status === 'submitted' && !cycle.settings.allowEvaluationEditing) throw new OperationError('Este ciclo não permite editar avaliações enviadas.')
     if (!isProjectReleased(cycle, assignmentData.projectId)) throw new OperationError(NOT_RELEASED)
+    const writes = (previous?.writes ?? 0) + 1
+    if (writes > MAX_EVALUATION_WRITES) throw new OperationError(WRITES_EXHAUSTED)
+    if (!input.submit && writes > MAX_EVALUATION_DRAFT_WRITES) throw new OperationError('Você salvou muitos rascunhos desta avaliação. Suas respostas continuam neste navegador; envie a avaliação quando terminar.')
     const scores = Object.fromEntries(Object.entries(input.scores).filter(([key, value]) => cycle.criteriaIds.includes(key) && Number.isFinite(value)))
     return {
       assignmentId,
@@ -1168,6 +1184,7 @@ const saveEvaluation = async (db: Firestore, actor: Actor, classId: string, cycl
       feedback: { strengths: input.feedback.strengths, improvements: input.feedback.improvements },
       criteriaVersion: cycle.criteriaVersion,
       revision: (previous?.revision ?? 0) + (input.submit ? 1 : 0),
+      writes,
       submittedAt: input.submit ? serverTimestamp() : null,
       createdAt: previous?.createdAt ?? serverTimestamp(),
       updatedAt: serverTimestamp(),
@@ -1235,6 +1252,7 @@ const savePublicEvaluation = async (db: Firestore, actor: Actor, classId: string
   const ref = doc(db, 'classes', classId, 'cycles', cycleId, 'publicEvaluations', publicEvaluationId(projectId, actor.email))
   const previous = (await getDoc(ref)).data() as PublicEvaluationDoc<Timestamp> | undefined
   if (previous && !cycle.settings.allowEvaluationEditing) throw new OperationError('Este ciclo não permite editar avaliações enviadas.')
+  if ((previous?.revision ?? 0) >= MAX_PUBLIC_VOTE_WRITES) throw new OperationError(WRITES_EXHAUSTED)
   await setDoc(ref, {
     projectId,
     evaluatorEmail: normalizeEmail(actor.email),

@@ -392,6 +392,20 @@ Próxima pendência: rodar o `/pentest` sobre `classDirectory` e `joinRequests`,
 
 Próxima pendência: conferir pelo Chrome os consoles do Firebase e do Google Cloud, que ficaram de fora desta rodada, e dispensar o alerta do Dependabot do `glob` no `firebase-tools`.
 
+## Proteção da cota do Spark (06/12/2026)
+
+| Entrega | Verificação |
+| --- | --- |
+| **Limites nas regras:** avaliação com `writes` (rascunhos até 40, total 50), voto público até a revisão 20, pedido de inclusão com `asks` até 10 por turma, perfil regravado no máximo a cada 10 min (o navegador espera 60). Documentos antigos sem os campos continuam editáveis | `tests/security/cota.test.ts` (7 testes): teto de rascunhos com espaço para enviar, teto total, contador omitido, repetido, pulado ou adiantado recusado, avaliação antiga sem o campo, voto público, perfil em sequência, laço de cancelar e pedir. Testes antigos ajustados para gravar `writes` e `asks` |
+| **Cota esgotada:** aviso geral no topo (`QuotaNotice` no `Shell`), com a hora local da renovação e texto para servidor e aluno; some com a primeira gravação confirmada. Envio não confirmado marcado na cópia local: "Enviar agora" no formulário e "Envio não concluído" no painel | `quota.test.ts`: meia-noite do Pacífico com e sem horário de verão e nas duas trocas de 2026. No navegador (emuladores, aluno07): aviso com "05:00", selo no painel, "Enviar agora" desabilitado com critérios faltando e, completo, enviado; cópia local e aviso limpos |
+| **Cache de leituras em memória** (`services/readCache.ts`, `services/cachedReads.ts`): painel e formulário do aluno, início do aluno, resultados publicados, votação pública, Encontrar turmas, lista de turmas e modelos do servidor. `reload()` e `useAction` esvaziam o cache; troca de conta também | `quota.test.ts` (reaproveita, expira, esvazia, não guarda falha). No navegador: editar e reenviar uma avaliação volta ao painel com o estado novo |
+
+Contagens: os pontos que só precisavam do total já usavam `getCountFromServer` (pedidos pendentes); as demais listagens usam os documentos, não só a quantidade.
+
+Bateria: `test:unit` 68, `test:rules` 89, typecheck, build, seed e `auditar:console` (servidor 25 páginas, aluno 10, aluno de fora 3) sem achados.
+
+Próxima pendência: no modo de liberação por projeto, cada envio regrava o documento do ciclo e cada aluno com a tela aberta paga uma leitura por envio da turma (com 30 alunos e 120 envios, até cerca de 3.600 leituras numa apresentação). Separar a liberação num documento próprio, ouvido no lugar do ciclo, eliminaria esse custo.
+
 ## Etapa 11 — implantação
 
 | Item | Situação |

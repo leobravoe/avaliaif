@@ -154,7 +154,10 @@ service cloud.firestore {
 
       allow read: if signedIn() && request.auth.uid == uid;
       allow create: if validProfile() && request.resource.data.createdAt == request.time;
-      allow update: if validProfile() && request.resource.data.createdAt == resource.data.createdAt;
+      // O último acesso é regravado no máximo a cada 10 minutos (PROFILE_WRITE_INTERVAL_MINUTES):
+      // sem isso, um script logado regravaria o perfil sem parar e gastaria a cota de escrita.
+      allow update: if validProfile() && request.resource.data.createdAt == resource.data.createdAt
+        && request.time > resource.data.lastLoginAt + duration.value(10, 'm');
       allow delete: if false;
     }
 
@@ -292,7 +295,7 @@ service cloud.firestore {
       // servidor reconsidera.
       match /joinRequests/{requestEmail} {
         function requestKeys() {
-          return ['classId', 'email', 'name', 'message', 'status', 'createdAt', 'updatedAt', 'decidedBy', 'decidedByEmail', 'decidedAt'];
+          return ['classId', 'email', 'name', 'message', 'status', 'createdAt', 'updatedAt', 'decidedBy', 'decidedByEmail', 'decidedAt', 'asks'];
         }
 
         // Pedido novo (ou renovado) do próprio aluno.
@@ -334,7 +337,10 @@ service cloud.firestore {
 
         allow get: if isOwner(classId) || (isStudent() && requestEmail == myEmail());
         allow list: if isOwner(classId);
-        allow create: if studentAsks() && request.resource.data.createdAt == request.time;
+        // `asks` conta os pedidos do aluno nesta turma, até 10 (MAX_JOIN_REQUESTS): cancelar e pedir de
+        // novo em laço não consome a cota de escrita. Pedidos antigos, sem o campo, contam como 1.
+        allow create: if studentAsks() && request.resource.data.createdAt == request.time
+          && request.resource.data.asks == 1;
         allow update: if
           // O aluno cancela o pedido pendente.
           (isStudent() && requestEmail == myEmail()
@@ -345,7 +351,9 @@ service cloud.firestore {
           // O aluno pede de novo depois de cancelar, ou depois de aceito e removido da turma.
           || (resource.data.status in ['cancelled', 'approved']
             && studentAsks()
-            && request.resource.data.createdAt == resource.data.createdAt)
+            && request.resource.data.createdAt == resource.data.createdAt
+            && request.resource.data.asks == resource.data.get('asks', 1) + 1
+            && request.resource.data.asks <= 10)
           || staffDecides();
         allow delete: if false;
       }
@@ -798,7 +806,9 @@ service cloud.firestore {
         // ----- Avaliações: id = id da atribuição (RN10) -----
         match /evaluations/{evalId} {
 
-          function writable(previousRevision) {
+          // `writes` conta as gravações do documento (rascunhos e envios), até 50 (MAX_EVALUATION_WRITES).
+          // Limita o consumo da cota de escrita por aluno; avaliações antigas, sem o campo, contam do zero.
+          function writable(previousRevision, previousWrites) {
             let d = request.resource.data;
             let cycle = cycleData(classId, cycleId);
             let assignment = get(assignmentPath(evalId)).data;
@@ -814,7 +824,10 @@ service cloud.firestore {
               && projectReleased(cycle, assignment.projectId)
               && (cycle.settings.allowSelfEvaluation || !(myEmail() in project.memberEmails))
               && d.keys().hasOnly(['assignmentId', 'projectId', 'evaluatorEmail', 'evaluatorUid', 'status', 'scores',
-                   'feedback', 'criteriaVersion', 'revision', 'submittedAt', 'createdAt', 'updatedAt'])
+                   'feedback', 'criteriaVersion', 'revision', 'writes', 'submittedAt', 'createdAt', 'updatedAt'])
+              && d.writes == previousWrites + 1
+              // Rascunhos param em 40 (MAX_EVALUATION_DRAFT_WRITES): sobram gravações para enviar.
+              && d.writes <= (d.status == 'submitted' ? 50 : 40)
               && d.assignmentId == evalId
               && d.projectId == assignment.projectId
               && d.evaluatorEmail == myEmail()
@@ -844,8 +857,8 @@ service cloud.firestore {
             || (resource != null && isActiveMember(classId) && resource.data.evaluatorEmail == myEmail());
           allow list: if isOwner(classId)
             || (isActiveMember(classId) && resource.data.evaluatorEmail == myEmail());
-          allow create: if writable(0) && request.resource.data.createdAt == request.time;
-          allow update: if writable(resource.data.revision)
+          allow create: if writable(0, 0) && request.resource.data.createdAt == request.time;
+          allow update: if writable(resource.data.revision, resource.data.get('writes', 0))
             && request.resource.data.createdAt == resource.data.createdAt
             && request.resource.data.evaluatorEmail == resource.data.evaluatorEmail
             // Uma avaliação enviada não volta a rascunho e só é editada se o ciclo permitir.
@@ -908,6 +921,8 @@ service cloud.firestore {
               && validScores(d.scores, cycle, true)
               && validFeedback(d.feedback, cycle.settings, true)
               && d.revision == previousRevision + 1
+              // Cada gravação do voto sobe a revisão; até 20 (MAX_PUBLIC_VOTE_WRITES) por aluno e projeto.
+              && d.revision <= 20
               && d.submittedAt == request.time
               && d.updatedAt == request.time;
           }

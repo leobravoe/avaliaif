@@ -1,11 +1,10 @@
 import { Link, Navigate, useParams } from 'react-router-dom'
 import { CheckCircle2, CircleDashed, LockKeyhole } from 'lucide-react'
 import { isProjectReleased, projectCategory, projectReleaseMode } from '@avaliaif/shared'
-import { db } from '../../config/firebase.ts'
 import { useActor } from '../../contexts/AuthContext.tsx'
 import { useAsync } from '../../hooks/useAsync.ts'
 import { useLiveCycle } from '../../hooks/useLiveCycle.ts'
-import { loadPublicCycle } from '../../services/operations.ts'
+import { loadPublicCycleCached } from '../../services/cachedReads.ts'
 import { PageHeader } from '../../components/layout/Shell.tsx'
 import { Alert, Badge, Card, Spinner, buttonClass } from '../../components/ui/index.tsx'
 import { formatDateTime } from '../../utils/format.ts'
@@ -17,7 +16,7 @@ import { formatDateTime } from '../../utils/format.ts'
 const PublicCyclePage = () => {
   const { classId = '', cycleId = '' } = useParams()
   const actor = useActor()
-  const data = useAsync(() => loadPublicCycle(db, actor, classId, cycleId), [classId, cycleId, actor.email])
+  const data = useAsync(() => loadPublicCycleCached(actor, classId, cycleId), [classId, cycleId, actor.email])
   const live = useLiveCycle(classId, cycleId, data.data && !data.data.member ? data.data.cycle : undefined)
 
   if (data.loading && !data.data) return <Spinner />

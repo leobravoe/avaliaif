@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { type Timestamp, doc, onSnapshot } from 'firebase/firestore'
 import { type CycleDoc, projectReleaseMode } from '@avaliaif/shared'
 import { db } from '../config/firebase.ts'
+import { isQuotaError, reportQuotaExhausted } from '../services/quota.ts'
 
 /**
  * Acompanha o documento do ciclo enquanto a tela do aluno está aberta, só quando as avaliações são
@@ -23,8 +24,11 @@ const useLiveCycle = <C extends CycleDoc<Timestamp>>(classId: string, cycleId: s
       (snapshot) => {
         if (snapshot.exists()) setLive({ key, cycle: snapshot.data() as CycleDoc<Timestamp> })
       },
-      // Sem permissão ou sem rede: a tela segue com o ciclo carregado e avisa para atualizar.
-      () => setError(true),
+      // Sem permissão, sem rede ou sem cota: a tela segue com o ciclo carregado e avisa para atualizar.
+      (cause) => {
+        if (isQuotaError(cause)) reportQuotaExhausted()
+        setError(true)
+      },
     )
   }, [watch, classId, cycleId, key])
 

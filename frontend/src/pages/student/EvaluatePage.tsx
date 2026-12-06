@@ -7,39 +7,14 @@ import { db } from '../../config/firebase.ts'
 import { useActor } from '../../contexts/AuthContext.tsx'
 import { useAction, useAsync } from '../../hooks/useAsync.ts'
 import { useLiveCycle } from '../../hooks/useLiveCycle.ts'
-import { loadPublicCycle, publicEvaluationId, saveEvaluation, savePublicEvaluation } from '../../services/operations.ts'
+import { publicEvaluationId, saveEvaluation, savePublicEvaluation } from '../../services/operations.ts'
+import { loadPublicCycleCached } from '../../services/cachedReads.ts'
 import { type Crumb, PageHeader } from '../../components/layout/Shell.tsx'
 import { Alert, Badge, Button, Card, Field, Spinner, Textarea, cx } from '../../components/ui/index.tsx'
 import { ScoreInput } from '../../components/score/ScoreInput.tsx'
 import { formatDateTime } from '../../utils/format.ts'
 import { useStudentCycle } from './StudentCyclePage.tsx'
-
-interface LocalDraft {
-  scores: Record<string, string>
-  strengths: string
-  improvements: string
-  savedAt: number
-}
-
-const storageKey = (id: string) => `avaliaif:rascunho:${id}`
-
-const readLocal = (id: string): LocalDraft | null => {
-  try {
-    const raw = localStorage.getItem(storageKey(id))
-    return raw ? (JSON.parse(raw) as LocalDraft) : null
-  } catch {
-    return null
-  }
-}
-
-const writeLocal = (id: string, draft: LocalDraft | null) => {
-  try {
-    if (draft) localStorage.setItem(storageKey(id), JSON.stringify(draft))
-    else localStorage.removeItem(storageKey(id))
-  } catch {
-    // Armazenamento indisponível (janela privada): o formulário continua funcionando.
-  }
-}
+import { type LocalDraft, readLocal, writeLocal } from '../../utils/localDraft.ts'
 
 interface ProjectInfo {
   title: string
@@ -90,6 +65,8 @@ const EvaluationScreen = ({ storageId, cycle, project, evaluation, crumbs, allow
   const [dirty, setDirty] = useState(false)
   const [serverSavedAt, setServerSavedAt] = useState<number | null>(null)
   const [showProject, setShowProject] = useState(false)
+  /** Tentativa de envio que o servidor não confirmou; as respostas ficaram neste navegador. */
+  const [pendingSince, setPendingSince] = useState<number | null>(null)
 
   useEffect(() => {
     if (form) return
@@ -98,6 +75,7 @@ const EvaluationScreen = ({ storageId, cycle, project, evaluation, crumbs, allow
     if (local && local.savedAt > serverTime) {
       setForm(local)
       setDirty(true)
+      setPendingSince(local.pendingSubmitAt ?? null)
     } else {
       setForm({
         scores: Object.fromEntries(Object.entries(evaluation?.scores ?? {}).map(([key, value]) => [key, String(value)])),
@@ -112,9 +90,9 @@ const EvaluationScreen = ({ storageId, cycle, project, evaluation, crumbs, allow
   // Cópia no navegador com atraso: não grava a cada passo do arraste.
   useEffect(() => {
     if (!form || !dirty || readOnly) return
-    const timer = setTimeout(() => writeLocal(storageId, { ...form, savedAt: Date.now() }), 500)
+    const timer = setTimeout(() => writeLocal(storageId, { ...form, savedAt: Date.now(), pendingSubmitAt: pendingSince ?? undefined }), 500)
     return () => clearTimeout(timer)
-  }, [form, dirty, storageId, readOnly])
+  }, [form, dirty, storageId, readOnly, pendingSince])
 
   useEffect(() => {
     const warn = (event: BeforeUnloadEvent) => { if (dirty) event.preventDefault() }
@@ -164,18 +142,28 @@ const EvaluationScreen = ({ storageId, cycle, project, evaluation, crumbs, allow
     : serverSavedAt ? `Salvo no servidor em ${new Date(serverSavedAt).toLocaleString('pt-BR')}.`
     : 'Pronto para enviar.'
 
-  const persist = (submit: boolean) => action.run(submit ? 'submit' : 'draft', async () => {
-    await save({
-      scores: parsed.scores,
-      feedback: { strengths: cycle.settings.allowComments ? form.strengths : '', improvements: cycle.settings.allowComments ? form.improvements : '' },
-      submit,
-    })
-    writeLocal(storageId, null)
-    setDirty(false)
-    setServerSavedAt(Date.now())
-    await reload()
-    if (submit) afterSubmit()
-  }, submit ? 'Avaliação enviada.' : 'Rascunho salvo no servidor. Ele ainda não conta como avaliação concluída.')
+  const persist = async (submit: boolean) => {
+    const saved = await action.run(submit ? 'submit' : 'draft', async () => {
+      await save({
+        scores: parsed.scores,
+        feedback: { strengths: cycle.settings.allowComments ? form.strengths : '', improvements: cycle.settings.allowComments ? form.improvements : '' },
+        submit,
+      })
+      writeLocal(storageId, null)
+      setDirty(false)
+      setPendingSince(null)
+      setServerSavedAt(Date.now())
+      await reload()
+      if (submit) afterSubmit()
+    }, submit ? 'Avaliação enviada.' : 'Rascunho salvo no servidor. Ele ainda não conta como avaliação concluída.')
+    // Envio sem confirmação: a cópia local passa a lembrar a tentativa, mesmo se a aba for fechada.
+    if (!saved && submit && !readOnly) {
+      const at = Date.now()
+      writeLocal(storageId, { ...form, savedAt: at, pendingSubmitAt: at })
+      setPendingSince(at)
+      setDirty(true)
+    }
+  }
 
   const links = ([['Repositório', project.repositoryUrl], ['Aplicação', project.applicationUrl], ['Vídeo de apresentação', project.videoUrl]] as const).filter(([, url]) => url)
   const memberNames = (project.memberNames ?? []).filter(Boolean)
@@ -193,6 +181,14 @@ const EvaluationScreen = ({ storageId, cycle, project, evaluation, crumbs, allow
         }
       />
       {note && <div className="mb-6"><Alert tone="info">{note}</Alert></div>}
+      {pendingSince !== null && editable && (
+        <div className="mb-6">
+          <Alert tone="pending" title="Envio não concluído">
+            Você tentou enviar esta avaliação em {new Date(pendingSince).toLocaleString('pt-BR')}, mas o servidor não confirmou. As respostas estão guardadas neste navegador.{' '}
+            <button type="button" className="font-semibold underline disabled:cursor-not-allowed disabled:no-underline disabled:opacity-60" disabled={action.busy !== null || !complete || hasErrors || feedbackMissing} onClick={() => void persist(true)}>Enviar agora</button>
+          </Alert>
+        </div>
+      )}
       {!windowOpen && <div className="mb-6"><Alert tone="info">{cycle.status === 'editing' ? 'As avaliações estão pausadas enquanto o servidor ajusta o ciclo. O que você salvou está preservado; volte quando ele reabrir.' : cycle.status === 'open' && now < cycle.startAt.toMillis() ? `As avaliações abrem em ${formatDateTime(cycle.startAt)}.` : 'O período de avaliação está fechado. Você pode apenas consultar sua resposta.'}</Alert></div>}
       {windowOpen && !released && <div className="mb-6"><Alert tone="pending" title="Aguardando a apresentação">Este projeto ainda não foi liberado para avaliação. Assista à apresentação da equipe: o servidor libera a avaliação logo depois. {readOnly ? '' : liveError ? 'Atualize a página depois da liberação.' : 'O formulário é liberado aqui sozinho, sem recarregar a página.'}</Alert></div>}
       {windowOpen && released && submitted && !cycle.settings.allowEvaluationEditing && <div className="mb-6"><Alert tone="info">Este ciclo não permite editar avaliações enviadas.</Alert></div>}
@@ -312,7 +308,7 @@ const PublicEvaluatePage = () => {
   const { classId = '', cycleId = '', projectId = '' } = useParams()
   const actor = useActor()
   const navigate = useNavigate()
-  const data = useAsync(() => loadPublicCycle(db, actor, classId, cycleId), [classId, cycleId, actor.email])
+  const data = useAsync(() => loadPublicCycleCached(actor, classId, cycleId), [classId, cycleId, actor.email])
   const { cycle, liveError } = useLiveCycle(classId, cycleId, data.data && !data.data.member ? data.data.cycle : undefined)
   const backTo = `/aluno/publico/${classId}/${cycleId}`
 

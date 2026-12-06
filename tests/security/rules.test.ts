@@ -95,7 +95,7 @@ const rawSubmit = (s: Person, classId: string, cycleId: string, id: string, revi
   const batch = writeBatch(s.db)
   batch.set(doc(s.db, 'classes', classId, 'cycles', cycleId, 'evaluations', id), {
     assignmentId: id, projectId: id.split('__')[0], evaluatorEmail: s.email, evaluatorUid: s.uid, status: 'submitted',
-    scores: fullScores(9), feedback, criteriaVersion: 1, revision, submittedAt: serverTimestamp(),
+    scores: fullScores(9), feedback, criteriaVersion: 1, revision, writes: revision, submittedAt: serverTimestamp(),
     createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
   })
   batch.update(doc(s.db, 'classes', classId, 'cycles', cycleId), {
@@ -418,22 +418,22 @@ describe('avaliações', () => {
     const ref = doc(s.db, 'classes', classId, 'cycles', cycleId, 'evaluations', id)
     await assertFails(setDoc(ref, {
       assignmentId: id, projectId: 'p1', evaluatorEmail: s.email, evaluatorUid: s.uid, status: 'draft', scores: {},
-      feedback, criteriaVersion: 1, revision: 0, submittedAt: null, createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+      feedback, criteriaVersion: 1, revision: 0, writes: 1, submittedAt: null, createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
       weightedScore: 10,
     }))
     await assertFails(setDoc(ref, {
       assignmentId: id, projectId: 'p1', evaluatorEmail: s.email, evaluatorUid: s.uid, status: 'draft', scores: { inventado: 5 },
-      feedback, criteriaVersion: 1, revision: 0, submittedAt: null, createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+      feedback, criteriaVersion: 1, revision: 0, writes: 1, submittedAt: null, createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
     }))
     // Envio sem atualizar o contador do ciclo é recusado.
     await assertFails(setDoc(ref, {
       assignmentId: id, projectId: 'p1', evaluatorEmail: s.email, evaluatorUid: s.uid, status: 'submitted', scores: fullScores(8),
-      feedback, criteriaVersion: 1, revision: 1, submittedAt: serverTimestamp(), createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+      feedback, criteriaVersion: 1, revision: 1, writes: 1, submittedAt: serverTimestamp(), createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
     }))
     // Outro avaliador declarado.
     await assertFails(setDoc(ref, {
       assignmentId: id, projectId: 'p1', evaluatorEmail: studentEmail(8), evaluatorUid: s.uid, status: 'draft', scores: {},
-      feedback, criteriaVersion: 1, revision: 0, submittedAt: null, createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+      feedback, criteriaVersion: 1, revision: 0, writes: 1, submittedAt: null, createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
     }))
   })
 
@@ -445,7 +445,7 @@ describe('avaliações', () => {
     const ref = doc(s.db, 'classes', classId, 'cycles', cycleId, 'evaluations', assignmentIdFor('p1', s.email))
     await assertFails(setDoc(ref, {
       assignmentId: ref.id, projectId: 'p1', evaluatorEmail: s.email, evaluatorUid: s.uid, status: 'draft', scores: {},
-      feedback, criteriaVersion: 1, revision: 0, submittedAt: null, createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+      feedback, criteriaVersion: 1, revision: 0, writes: 1, submittedAt: null, createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
     }))
   })
 
@@ -816,7 +816,7 @@ describe('identificadores no documento do ciclo', () => {
     const batch = writeBatch(s.db)
     batch.set(doc(s.db, 'classes', classId, 'cycles', cycleId, 'evaluations', own), {
       assignmentId: own, projectId: 'p1', evaluatorEmail: s.email, evaluatorUid: s.uid, status: 'submitted',
-      scores: fullScores(9), feedback, criteriaVersion: 1, revision: 1, submittedAt: serverTimestamp(),
+      scores: fullScores(9), feedback, criteriaVersion: 1, revision: 1, writes: 1, submittedAt: serverTimestamp(),
       createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
     })
     batch.update(doc(s.db, 'classes', classId, 'cycles', cycleId), { 'counters.submitted': increment(1), lastSubmission: 'p3', lastSubmissionAt: serverTimestamp() })
