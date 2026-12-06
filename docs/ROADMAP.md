@@ -505,6 +505,14 @@ Próxima pendência: revisar os textos da ajuda com quem usa o sistema nos ciclo
 
 Próxima pendência: o aviso "Configuração salva." aparece no topo da aba, longe do botão Salvar rascunho; avaliar mostrá-lo também junto do botão.
 
+## Integrantes nas notas consolidadas (06/12/2026)
+
+| Entrega | Verificação |
+| --- | --- |
+| O relatório "Notas consolidadas dos projetos" (aba Relatórios do ciclo) ganha a coluna "Integrantes", depois de "Equipe", com os nomes gravados no projeto, como na aba Projetos; projeto sem a lista usa o nome do aluno ou, na falta dele, o e-mail. Vale para Excel, CSV e PDF desse relatório e para a tabela do relatório geral do ciclo (PDF e Excel). A montagem da tabela saiu de `ReportsTab.tsx` para `frontend/src/utils/consolidatedReport.ts`, sem mudar contratos de `shared/` | `test:unit` (78), com `consolidatedReport.test.ts`: coluna na posição certa, nomes do projeto, nome ou e-mail na falta da lista, colunas opcionais alinhadas e nome iniciado por `=` protegido no CSV. Typecheck, build e `auditar:console` sem achados |
+
+Próxima pendência: o aviso "Configuração salva." aparece no topo da aba, longe do botão Salvar rascunho; avaliar mostrá-lo também junto do botão.
+
 ## Etapa 11 — implantação
 
 | Item | Situação |
