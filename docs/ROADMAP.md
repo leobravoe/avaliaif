@@ -406,6 +406,17 @@ Bateria: `test:unit` 68, `test:rules` 89, typecheck, build, seed e `auditar:cons
 
 Próxima pendência: no modo de liberação por projeto, cada envio regrava o documento do ciclo e cada aluno com a tela aberta paga uma leitura por envio da turma (com 30 alunos e 120 envios, até cerca de 3.600 leituras numa apresentação). Separar a liberação num documento próprio, ouvido no lugar do ciclo, eliminaria esse custo.
 
+## F5 depois de uma publicação (06/12/2026)
+
+| Entrega | Verificação |
+| --- | --- |
+| O service worker busca a raiz com `cache: 'no-cache'`. O Pages manda guardar o HTML por 10 minutos (`max-age=600`), e o F5 numa página profunda logo depois da publicação do PR #36 recebia o `index` antigo, que pedia módulos já apagados (404 em `CyclePage`, `EvaluatePage` e outros) | Build servido como no Pages (HTML com `max-age=600` e 404.html), num Chrome via Playwright: versão A publicada, página profunda visitada, troca para a versão B e F5. Worker antigo: continuou no `index` de A. Worker novo: carregou o `index` de B, sem 404 |
+| Aba aberta antes de uma publicação: ao abrir uma página ainda não carregada, uma falha de módulo (`vite:preloadError`) recarrega a página uma vez; uma segunda falha em menos de um minuto deixa o erro aparecer, sem laço | Conferido no build que as importações dinâmicas passam pelo auxiliar que dispara o evento; o caminho completo depende de uma publicação real |
+
+Bateria: `test:unit` 68, typecheck, build e `auditar:console` sem achados.
+
+Próxima pendência: na próxima publicação, dar F5 numa página profunda logo depois do deploy e conferir o console sem 404.
+
 ## Etapa 11 — implantação
 
 | Item | Situação |
