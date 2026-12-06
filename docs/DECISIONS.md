@@ -214,6 +214,8 @@ O build grava uma `<meta http-equiv="Content-Security-Policy">` no `index.html` 
 
 ## 03/12/2026 — App Check fora do projeto
 
+(Revista em 06/12/2026: o App Check foi adotado; ver a decisão daquele dia.)
+
 O App Check não será adotado agora. Motivo: [AGENTS](../AGENTS.md) limita o Firebase a Authentication com Google e Firestore, e o App Check exige outro produto (reCAPTCHA) e mais uma origem liberada na CSP. A proteção dos dados continua nas regras. Consequência: a lacuna "Limite de requisições" segue aceita; rever se houver abuso de cota.
 
 ## 03/12/2026 — Co-servidor pode deixar a turma
@@ -357,3 +359,14 @@ O ouvinte da liberação por projeto escutava o documento do ciclo, que muda a c
 - **Abas do servidor:** participação, avaliações, resultados e relatórios compartilham as listas do ciclo num cache de 2 minutos; trocar de aba não relê. Turma e membros ficam 10 e 5 minutos, compartilhados com a página da turma. A manutenção de ciclos antigos (SEG-01 e SEG-03) roda uma vez por ciclo e situação em cada aba. Uma ação que relê a tela depois de gravar mantém o que releu (`cacheGeneration`).
 - **Perfil e início do aluno:** o perfil conferido fica marcado na sessionStorage por 60 minutos, então o F5 não o relê; os ciclos de cada turma no início do aluno ficam 2 minutos.
 - **Implantação:** publicar as regras antes do front-end, porque o front-end novo grava o espelho junto da liberação e as regras antigas recusam o lote.
+
+## 06/12/2026 — App Check com reCAPTCHA Enterprise, sem faturamento
+
+Revê a decisão de 03/12/2026 e amplia a de 30/11/2026: o projeto passa a usar o App Check, além de Authentication e Firestore. Motivo: as regras limitam gravações por documento, mas não leituras nem o uso da configuração pública por scripts fora do site, que podem esgotar a cota diária do Spark para todos. O App Check faz cada pedido ao Firestore levar um token que atesta que veio do site.
+
+- **Provedor:** reCAPTCHA Enterprise (Fraud Defense), sem desafio visível. A API foi ativada e a chave criada no Google Cloud sem conta de faturamento; o nível sem custo cobre 10 mil avaliações por mês. O projeto continua no Spark. Acima da cota, o reCAPTCHA recusa (HTTP 429) em vez de cobrar.
+- **Avaliações por mês:** cada token vale 12 horas e fica guardado no navegador, então um usuário gera cerca de uma ou duas avaliações por dia de uso. Uma turma de 30 alunos com servidor fica bem abaixo de 10 mil.
+- **Chave:** pública (vai no HTML), restrita ao domínio `leobravoe.github.io`, na variável do repositório `VITE_APP_CHECK_SITE_KEY`. Nos emuladores e sem a chave, o App Check fica desligado. Em `localhost` contra o projeto real, usa-se um token de depuração registrado no console e guardado só no `.env.local`.
+- **CSP:** libera o script e o iframe do reCAPTCHA (`www.google.com/recaptcha/`, `www.gstatic.com/recaptcha/`, `recaptcha.google.com/recaptcha/`) e a troca do token (`content-firebaseappcheck.googleapis.com`), só quando há chave.
+- **Aplicação em duas etapas:** primeiro o site publica os tokens e o console mostra a proporção de pedidos verificados; só depois o App Check é aplicado ao Firestore. Aplicar antes recusaria as abas abertas com a versão anterior do site.
+- **Risco aceito:** se o reCAPTCHA esgotar a cota mensal ou sair do ar com o App Check aplicado, o site para até a renovação ou até desligar a aplicação no console, o que se desfaz em minutos. O console do navegador precisa continuar limpo (regra 7 de [AGENTS](../AGENTS.md)); qualquer aviso do script do reCAPTCHA é avaliado na publicação.
