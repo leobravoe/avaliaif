@@ -699,7 +699,7 @@ Os blocos "diretório de turmas", "pedidos de inclusão" e "liberação por proj
 - **App Check não aplicado ao Firestore:** está em monitoramento. Até a aplicação, um script com a API key e uma conta institucional válida continua lendo e gravando dentro das regras.
 - **Cota do reCAPTCHA Enterprise:** 10.000 avaliações por mês sem custo. Com token de 12 horas, cada navegador gasta cerca de duas por dia; um uso muito maior que o previsto faria a troca do token falhar, e com o App Check aplicado isso bloquearia o site.
 - **Leituras de usuários legítimos:** continuam sem teto nas regras; os limites desta fase são de gravação (lacuna "Limite de requisições").
-- **Alerta do Dependabot do `glob`:** continua aberto, só no `firebase-tools`, à espera da dispensa pelo responsável.
+- **Alerta do Dependabot do `glob`:** só no `firebase-tools`; dispensado no mesmo dia, depois desta rodada (ver "Riscos residuais da cota").
 
 ### Como reproduzir
 
