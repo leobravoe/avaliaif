@@ -213,7 +213,10 @@ service cloud.firestore {
           && d.updatedAt == request.time;
       }
 
-      allow read: if isStudent() || isOwner(classId);
+      allow get: if isStudent() || isOwner(classId);
+      // Consulta com limite de até 100 turmas (MAX_DIRECTORY_RESULTS): uma leitura em laço do
+      // diretório gasta no máximo isso por chamada, não uma leitura por turma visível.
+      allow list: if isStudent() && request.query.limit <= 100;
       allow create, update: if validEntry();
       allow delete: if isOwner(classId);
     }

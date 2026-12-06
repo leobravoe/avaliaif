@@ -33,6 +33,25 @@ const nextQuotaReset = (now: Date = new Date()): Date => {
 /** Hora local (do navegador) da renovação, como "05:00". */
 const formatQuotaReset = (reset: Date) => reset.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
 
+const HOUR = 60 * 60 * 1000
+/** Prazo até estas horas depois da renovação: se a cota acabar antes dela, ainda sobra tempo no prazo. */
+const SAFE_DEADLINE_HOURS = 8
+
+/**
+ * Dica para o campo de prazo. Se a cota acabar entre a renovação daquele dia e o prazo (por uso
+ * excessivo ou por um script), o site só volta depois do prazo e o servidor precisa reabrir o ciclo.
+ * Quanto mais perto da renovação (05:00 em Brasília no inverno dos EUA) é o prazo, menor essa janela.
+ */
+const deadlineQuotaHint = (value: string): string | undefined => {
+  const deadline = new Date(value).getTime()
+  if (Number.isNaN(deadline)) return undefined
+  let reset = nextQuotaReset(new Date(deadline - 24 * HOUR))
+  if (reset.getTime() > deadline) reset = nextQuotaReset(new Date(deadline - 48 * HOUR))
+  if (deadline - reset.getTime() <= SAFE_DEADLINE_HOURS * HOUR) return undefined
+  const safe = new Date(reset.getTime() + SAFE_DEADLINE_HOURS * HOUR)
+  return `Se o limite diário gratuito do banco de dados acabar depois das ${formatQuotaReset(reset)} desse dia, o site só volta após o prazo e será preciso reabrir o ciclo. Prazos até as ${formatQuotaReset(safe)} diminuem esse risco.`
+}
+
 const isQuotaError = (cause: unknown) => (cause as { code?: string } | null)?.code === 'resource-exhausted'
 
 const listeners = new Set<() => void>()
@@ -87,4 +106,4 @@ const useQuotaExhausted = () => useSyncExternalStore(subscribe, snapshot, () => 
 const quotaMessage = () =>
   `O limite diário gratuito do banco de dados foi atingido. Não é um erro seu: nada foi gravado nesta tentativa e o que você digitou continua na tela. O limite renova por volta das ${formatQuotaReset(nextQuotaReset())}; tente de novo depois disso.`
 
-export { nextQuotaReset, formatQuotaReset, isQuotaError, reportQuotaExhausted, clearQuotaExhausted, useQuotaExhausted, quotaMessage }
+export { nextQuotaReset, formatQuotaReset, deadlineQuotaHint, isQuotaError, reportQuotaExhausted, clearQuotaExhausted, useQuotaExhausted, quotaMessage }

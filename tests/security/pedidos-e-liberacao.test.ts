@@ -8,6 +8,8 @@ import {
   getDoc,
   getDocs,
   increment,
+  limit,
+  orderBy,
   query,
   serverTimestamp,
   setDoc,
@@ -16,7 +18,7 @@ import {
   writeBatch,
 } from 'firebase/firestore'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { assignmentIdFor } from '@avaliaif/shared'
+import { MAX_DIRECTORY_RESULTS, assignmentIdFor } from '@avaliaif/shared'
 import {
   OperationError,
   approveJoinRequests,
@@ -291,6 +293,18 @@ describe('diretório de turmas', () => {
     await updateClass(staff.db, classId, { ...turma, status: 'archived' })
     expect(await listClassDirectory(visitor.db)).toHaveLength(0)
     await expectOperationError(setClassListed(staff.db, classId, true))
+  })
+
+  it('a consulta ao diretório precisa de limite de até 100 turmas', async () => {
+    await listedClass()
+    const visitor = outsider()
+    const directory = collection(visitor.db, 'classDirectory')
+    await assertFails(getDocs(directory))
+    await assertFails(getDocs(query(directory, limit(MAX_DIRECTORY_RESULTS + 1))))
+    await assertFails(getCountFromServer(directory))
+    await assertSucceeds(getDocs(query(directory, limit(MAX_DIRECTORY_RESULTS))))
+    await assertSucceeds(getDocs(query(directory, orderBy('updatedAt', 'desc'), limit(10))))
+    expect(await listClassDirectory(visitor.db)).toHaveLength(1)
   })
 
   it('a entrada copia a turma: dados diferentes, outro servidor, aluno e turma arquivada são recusados', async () => {

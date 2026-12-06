@@ -17,6 +17,8 @@ import {
   getDoc,
   getDocs,
   increment,
+  limit,
+  orderBy,
   query,
   runTransaction,
   serverTimestamp,
@@ -52,6 +54,7 @@ import {
   type StaffGradeDoc,
   type TemplateDoc,
   MAX_CLASS_EDITORS,
+  MAX_DIRECTORY_RESULTS,
   MAX_JOIN_MESSAGE_LENGTH,
   MAX_EVALUATION_WRITES,
   MAX_EVALUATION_DRAFT_WRITES,
@@ -339,7 +342,8 @@ const setClassListed = async (db: Firestore, classId: string, listed: boolean) =
 
 /** Turmas visíveis a alunos, para o aluno procurar e pedir inclusão. */
 const listClassDirectory = async (db: Firestore) => {
-  const snapshot = await getDocs(collection(db, 'classDirectory'))
+  // As regras exigem o limite; com mais turmas visíveis, ficam as atualizadas mais recentemente.
+  const snapshot = await getDocs(query(collection(db, 'classDirectory'), orderBy('updatedAt', 'desc'), limit(MAX_DIRECTORY_RESULTS)))
   return snapshot.docs
     .map((item) => withId<ClassDirectoryDoc<Timestamp>>(item))
     .sort((a, b) => b.year - a.year || a.name.localeCompare(b.name, 'pt-BR'))

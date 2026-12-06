@@ -4,12 +4,13 @@ import { describe, expect, it } from 'vitest'
 import {
   MAX_EVALUATION_DRAFT_WRITES,
   MAX_EVALUATION_WRITES,
+  MAX_DIRECTORY_RESULTS,
   MAX_JOIN_REQUESTS,
   MAX_PUBLIC_VOTE_WRITES,
   PROFILE_REFRESH_MINUTES,
   PROFILE_WRITE_INTERVAL_MINUTES,
 } from '@avaliaif/shared'
-import { nextQuotaReset } from '../../frontend/src/services/quota.ts'
+import { deadlineQuotaHint, nextQuotaReset } from '../../frontend/src/services/quota.ts'
 import { cacheGeneration, cachedRead, clearReadCache, invalidateReads } from '../../frontend/src/services/readCache.ts'
 
 const rules = readFileSync(fileURLToPath(new URL('../../firestore.rules', import.meta.url)), 'utf8')
@@ -19,6 +20,7 @@ describe('limites de gravação nas regras', () => {
     expect(rules).toContain(`d.writes <= (d.status == 'submitted' ? ${MAX_EVALUATION_WRITES} : ${MAX_EVALUATION_DRAFT_WRITES})`)
     expect(rules).toContain(`d.revision <= ${MAX_PUBLIC_VOTE_WRITES}`)
     expect(rules).toContain(`request.resource.data.asks <= ${MAX_JOIN_REQUESTS}`)
+    expect(rules).toContain(`request.query.limit <= ${MAX_DIRECTORY_RESULTS}`)
     expect(rules).toContain(`resource.data.lastLoginAt + duration.value(${PROFILE_WRITE_INTERVAL_MINUTES}, 'm')`)
   })
 
@@ -37,6 +39,15 @@ describe('renovação da cota diária', () => {
     // Pouco antes da meia-noite do Pacífico, a renovação é a mesma noite.
     expect(nextQuotaReset(new Date('2026-12-07T07:59:00Z')).toISOString()).toBe('2026-12-07T08:00:00.000Z')
     expect(nextQuotaReset(new Date('2026-12-07T08:00:00Z')).toISOString()).toBe('2026-12-08T08:00:00.000Z')
+  })
+
+  it('avisa sobre prazos longe da renovação, quando uma queda da cota passaria do prazo', () => {
+    // Renovação em 07/12 às 08:00 UTC (05:00 em Brasília).
+    expect(deadlineQuotaHint('2026-12-07T10:00:00Z')).toBeUndefined()
+    expect(deadlineQuotaHint('2026-12-07T16:00:00Z')).toBeUndefined()
+    expect(deadlineQuotaHint('2026-12-08T02:59:00Z')).toContain('reabrir o ciclo')
+    expect(deadlineQuotaHint('2026-12-07T07:30:00Z')).toContain('reabrir o ciclo')
+    expect(deadlineQuotaHint('')).toBeUndefined()
   })
 
   it('acompanha a troca de horário nos EUA', () => {

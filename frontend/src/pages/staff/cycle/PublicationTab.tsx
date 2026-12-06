@@ -19,6 +19,7 @@ import {
 } from '../../../services/operations.ts'
 import { Alert, Badge, Button, Card, Checkbox, Field, Input, Modal, Select, Spinner, Textarea } from '../../../components/ui/index.tsx'
 import { formatDateTime, fromLocalInput, toLocalInput } from '../../../utils/format.ts'
+import { deadlineQuotaHint } from '../../../services/quota.ts'
 import type { CycleContext } from './types.ts'
 
 const actionLabels: Record<string, string> = {
@@ -288,7 +289,7 @@ const PublicationTab = ({ context }: { context: CycleContext }) => {
             })()}
             {dialog.kind === 'revoke' && <p>Os alunos deixam de ver os resultados. A versão é preservada para auditoria. Depois será possível reabrir ou republicar.</p>}
             {dialog.kind === 'reopen' && (
-              <Field label="Novo prazo">{(id) => <Input id={id} type="datetime-local" value={dialog.endAt} onChange={(e) => setDialog({ ...dialog, endAt: e.target.value })} />}</Field>
+              <Field label="Novo prazo" hint={deadlineQuotaHint(dialog.endAt)}>{(id, d) => <Input id={id} aria-describedby={d} type="datetime-local" value={dialog.endAt} onChange={(e) => setDialog({ ...dialog, endAt: e.target.value })} />}</Field>
             )}
             {dialog.kind === 'archive' && <p>O ciclo deixa de aceitar alterações. Resultados publicados continuam disponíveis para consulta.</p>}
             {dialog.kind === 'relax' && (
