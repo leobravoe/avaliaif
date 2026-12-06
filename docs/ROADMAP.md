@@ -471,6 +471,15 @@ Próxima pendência: aplicar o App Check ao Firestore quando a aba APIs mostrar 
 
 Próxima pendência: acompanhar o uso do reCAPTCHA no mês e a proporção de pedidos verificados; aplicar o App Check ao Firestore só com o uso bem abaixo de 10 mil.
 
+## Aba Auditoria do ciclo (06/12/2026)
+
+| Entrega | Verificação |
+| --- | --- |
+| A "Auditoria do ciclo" saiu da aba Publicação e virou a aba **Auditoria** (`/auditoria`), depois de Relatórios. Ela lê o histórico só quando é aberta, e a Publicação passou a fazer uma consulta a menos | `routes.test.ts`, typecheck, build e `npm run auditar:console` sem mensagens; conferida no navegador com o seed |
+| Rótulos para a liberação e o recolhimento de projetos, com o nome do projeto | No navegador: "Projeto liberado para avaliação: Aplicativo educacional" |
+
+Próxima pendência: avaliar filtros por tipo de ação na aba Auditoria quando os ciclos reais acumularem muitos registros.
+
 ## Etapa 11 — implantação
 
 | Item | Situação |

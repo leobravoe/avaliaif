@@ -124,7 +124,7 @@ O build do Vite usa `base: /avaliaif/` e `BrowserRouter` com endereços limpos. 
 | Endereço (após `/avaliaif`) | Página |
 | --- | --- |
 | `/servidor/turmas/:turma/{ciclos,alunos,pedidos,dados}` | Turma, com a aba no último trecho |
-| `/servidor/turmas/:turma/ciclos/:ciclo/{configuracao,projetos,participacao,avaliacoes,resultados,publicacao,relatorios,visao-do-aluno}` | Ciclo do servidor (`/previa` antigo leva a `visao-do-aluno?etapa=previa`) |
+| `/servidor/turmas/:turma/ciclos/:ciclo/{configuracao,projetos,participacao,avaliacoes,resultados,publicacao,relatorios,auditoria,visao-do-aluno}` | Ciclo do servidor (`/previa` antigo leva a `visao-do-aluno?etapa=previa`) |
 | `/servidor/turmas/:turma/ciclos/:ciclo/tela-do-aluno` | Só a tela do aluno, sem cabeçalho, aberta num iframe com largura de celular pela Visão do aluno |
 | `/aluno/turmas/:turma/ciclos/:ciclo/resultados/{meu-projeto,todos}` | Resultados do aluno |
 | `/aluno/encontrar-turmas` | Diretório de turmas visíveis e pedidos de inclusão do aluno |

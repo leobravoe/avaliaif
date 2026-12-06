@@ -16,6 +16,7 @@ import EvaluationsTab from './cycle/EvaluationsTab.tsx'
 import ResultsTab from './cycle/ResultsTab.tsx'
 import PublicationTab from './cycle/PublicationTab.tsx'
 import ReportsTab from './cycle/ReportsTab.tsx'
+import AuditTab from './cycle/AuditTab.tsx'
 import StudentViewTab from './cycle/StudentViewTab.tsx'
 import type { CycleContext } from './cycle/types.ts'
 import { CYCLE_TABS, cyclePath, useRouteTab } from '../../utils/routes.ts'
@@ -70,6 +71,7 @@ const CyclePage = () => {
       { id: 'results', label: 'Resultados' },
       { id: 'publication', label: 'Publicação' },
       { id: 'reports', label: 'Relatórios' },
+      { id: 'audit', label: 'Auditoria' },
     ] : []),
     { id: 'student-view', label: 'Visão do aluno' },
   ]
@@ -102,6 +104,7 @@ const CyclePage = () => {
         {opened && tab === 'results' && <ResultsTab context={context} />}
         {opened && tab === 'publication' && <PublicationTab context={context} />}
         {opened && tab === 'reports' && <ReportsTab context={context} />}
+        {opened && tab === 'audit' && <AuditTab context={context} />}
         {tab === 'student-view' && <StudentViewTab context={context} initialEmail={viewAsEmail} onSelect={(email) => { setViewAsEmail(email); storeViewAs(cycleId, email) }} />}
       </div>
     </>
