@@ -13,6 +13,7 @@ describe('endereços das abas', () => {
   it('monta os caminhos usados nas rotas do App', () => {
     expect(`${classPath('t1')}/${CLASS_TABS.members}`).toBe('/servidor/turmas/t1/alunos')
     expect(`${cyclePath('t1', 'c1')}/${CYCLE_TABS['student-view']}`).toBe('/servidor/turmas/t1/ciclos/c1/visao-do-aluno')
+    expect(`${cyclePath('t1', 'c1')}/${CYCLE_TABS.audit}`).toBe('/servidor/turmas/t1/ciclos/c1/auditoria')
     expect(`${studentResultsPath('t1', 'c1')}/${RESULT_TABS.all}`).toBe('/aluno/turmas/t1/ciclos/c1/resultados/todos')
     // A aba "ciclos" da turma e a página do ciclo não se confundem: o ciclo tem um trecho a mais.
     expect(classPath('t1').split('/').length + 1).toBeLessThan(cyclePath('t1', 'c1').split('/').length + 1)

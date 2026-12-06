@@ -11,6 +11,7 @@ const CYCLE_TABS = {
   results: 'resultados',
   publication: 'publicacao',
   reports: 'relatorios',
+  audit: 'auditoria',
   'student-view': 'visao-do-aluno',
   preview: 'previa',
 } as const

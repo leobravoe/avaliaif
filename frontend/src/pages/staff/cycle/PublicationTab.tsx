@@ -10,7 +10,6 @@ import {
   changeVisibility,
   closeCycle,
   getReview,
-  listAuditLogs,
   listPublications,
   publishResults,
   relaxRequirement,
@@ -22,22 +21,6 @@ import { formatDateTime, fromLocalInput, toLocalInput } from '../../../utils/for
 import { deadlineQuotaHint } from '../../../services/quota.ts'
 import type { CycleContext } from './types.ts'
 
-const actionLabels: Record<string, string> = {
-  'cycle.open': 'Ciclo aberto',
-  'cycle.extend': 'Prazo prorrogado',
-  'cycle.close': 'Ciclo encerrado',
-  'cycle.reopen': 'Ciclo reaberto',
-  'cycle.publish': 'Resultados publicados',
-  'cycle.republish': 'Resultados republicados',
-  'cycle.revoke': 'Publicação revogada',
-  'cycle.archive': 'Ciclo arquivado',
-  'cycle.relax': 'Encerramento com pendências permitido',
-  'cycle.edit': 'Avaliações pausadas para edição',
-  'cycle.visibility': 'Visibilidade dos resultados alterada',
-  'assignment.waive': 'Dispensa registrada',
-  'evaluation.moderate': 'Comentário moderado',
-}
-
 const visibilityNames: Record<string, string> = { private: 'privado', comparative: 'comparativo', shared: 'compartilhado', open: 'aberto à turma' }
 
 const statusLabels = { preparing: 'Em preparo (não visível)', complete: 'Visível', superseded: 'Substituída', revoked: 'Revogada' }
@@ -48,12 +31,11 @@ const PublicationTab = ({ context }: { context: CycleContext }) => {
   const actor = useActor()
   const { classId, cycleId, cycle } = context
   const data = useAsync(async () => {
-    const [review, publications, audit] = await Promise.all([
+    const [review, publications] = await Promise.all([
       getReview(db, classId, cycleId),
       listPublications(db, classId, cycleId),
-      listAuditLogs(db, classId, cycleId),
     ])
-    return { review, publications, audit }
+    return { review, publications }
   }, [classId, cycleId, cycle.status, cycle.activePublicationId])
   const action = useAction()
   const [dialog, setDialog] = useState<Dialog>(null)
@@ -246,17 +228,6 @@ const PublicationTab = ({ context }: { context: CycleContext }) => {
             </tbody>
           </table>
         )}
-      </Card>
-
-      <Card title="Auditoria do ciclo">
-        <ul className="divide-y divide-slate-100 text-sm">
-          {(data.data?.audit ?? []).map((entry) => (
-            <li key={entry.id} className="py-2">
-              <p><strong>{actionLabels[entry.action] ?? entry.action}</strong> · {formatDateTime(entry.at)} · {entry.actorEmail}</p>
-              {entry.reason && <p className="text-xs text-slate-600">{entry.target && entry.action === 'assignment.waive' ? `${entry.target}: ` : ''}{entry.reason}</p>}
-            </li>
-          ))}
-        </ul>
       </Card>
 
       <Modal title={dialog ? { publish: 'Publicar resultados', republish: 'Republicar resultados', revoke: 'Revogar publicação', reopen: 'Reabrir avaliações', archive: 'Arquivar ciclo', relax: 'Permitir encerrar com pendências', visibility: 'Alterar visibilidade e republicar', apply: 'Aplicar a visibilidade aos alunos' }[dialog.kind] : ''} open={dialog !== null} onClose={() => setDialog(null)} busy={dialog !== null && action.busy === dialog.kind}
