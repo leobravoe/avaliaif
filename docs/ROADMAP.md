@@ -448,7 +448,9 @@ Próxima pendência: App Check com reCAPTCHA Enterprise, para dificultar leitura
 | `initializeAppCheck` com `ReCaptchaEnterpriseProvider` quando há `VITE_APP_CHECK_SITE_KEY` (variável do repositório e `pages.yml`); desligado nos emuladores; token de depuração opcional em `localhost` | typecheck, build com e sem a chave (CSP só com a chave), `auditar:console` nos emuladores |
 | CSP com o reCAPTCHA e a troca de token, só com a chave | Conferida no `dist/index.html` |
 
-Próxima pendência: depois da publicação, conferir no console do navegador do site publicado que o reCAPTCHA não gera mensagens, e na aba APIs do App Check que os pedidos chegam verificados; então aplicar o App Check ao Firestore.
+Depois da publicação (PR #40), o site publicado mostrou 403 na troca do token: a API key Web não liberava a Firebase App Check API. Com ela incluída na restrição da chave, o navegador recebeu um token de 12 horas e o carregamento ficou sem mensagens no console.
+
+Próxima pendência: acompanhar por alguns dias, na aba APIs do App Check, a proporção de pedidos verificados ao Firestore; perto de 100%, aplicar o App Check ao Firestore.
 
 ## Etapa 11 — implantação
 

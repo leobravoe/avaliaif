@@ -85,7 +85,7 @@ Itens que as regras e o repositório não cobrem, ou que exigem o console:
 
 - **Console do Firebase e do Google Cloud** (conferência manual):
   - domínios autorizados do Authentication (só `leobravoe.github.io` e `localhost`);
-  - restrição da API key Web aos referenciadores `https://leobravoe.github.io/*` e às APIs Identity Toolkit, Token Service e Firestore;
+  - restrição da API key Web aos referenciadores `https://leobravoe.github.io/*` e às APIs Identity Toolkit, Token Service, Firestore e Firebase App Check (esta desde 06/12/2026, para a troca do token do App Check);
   - provedores ativos (só Google);
   - App Check com reCAPTCHA Enterprise (Fraud Defense), desde 06/12/2026: app Web registrado, chave restrita a `leobravoe.github.io`, token de 12 horas; conferir na aba APIs a proporção de pedidos verificados antes de aplicar ao Firestore ([DECISIONS](DECISIONS.md), 06/12/2026).
 - **Domínio do Google Workspace:** as regras confiam em `email_verified` e no provedor `google.com`. O token do Firebase não traz o claim `hd`. Uma conta Google pessoal criada com endereço `@ifsc.edu.br` só passa se o endereço tiver sido verificado, o que exige acesso à caixa de correio.
