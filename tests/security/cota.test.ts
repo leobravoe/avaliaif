@@ -1,5 +1,5 @@
 import { assertFails, assertSucceeds, type RulesTestEnvironment } from '@firebase/rules-unit-testing'
-import { Timestamp, doc, getDoc, increment, serverTimestamp, setDoc, updateDoc, writeBatch } from 'firebase/firestore'
+import { Timestamp, deleteDoc, doc, getDoc, increment, serverTimestamp, setDoc, updateDoc, writeBatch } from 'firebase/firestore'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import {
   MAX_EVALUATION_DRAFT_WRITES,
@@ -101,6 +101,25 @@ describe('limite de gravações por avaliação', () => {
     await assertSucceeds(updateDoc(evaluationRef(s, classId, cycleId, id), { writes: 2, 'scores.qualidade': 5, updatedAt: serverTimestamp() }))
   })
 
+  it('o contador não some regravando o documento inteiro, com outro tipo ou apagando', async () => {
+    const { classId, cycleId } = await seedClass(staff)
+    const s = student(7)
+    const id = assignmentIdFor('p1', s.email)
+    await saveEvaluation(s.db, s, classId, cycleId, id, { scores: fullScores(8), feedback, submit: false })
+    const ref = evaluationRef(s, classId, cycleId, id)
+    const current = (await getDoc(ref)).data()!
+    const { writes: _writes, ...rest } = current
+    const next = { ...rest, revision: current.revision + 1, updatedAt: serverTimestamp() }
+    await assertFails(setDoc(ref, next))
+    await assertFails(setDoc(ref, { ...next, writes: 1 }))
+    await assertFails(setDoc(ref, { ...next, writes: '2' }))
+    await assertFails(deleteDoc(ref))
+    // Um documento novo, com o contador do zero, só existe para projeto atribuído.
+    const other = assignmentIdFor('p2', s.email)
+    await assertFails(setDoc(evaluationRef(s, classId, cycleId, other), { ...rest, assignmentId: other, projectId: 'p2', writes: 1 }))
+    expect((await getDoc(ref)).data()?.writes).toBe(1)
+  })
+
   it('avaliação gravada antes do contador continua editável e passa a contar', async () => {
     const { classId, cycleId } = await seedClass(staff)
     const s = student(7)
@@ -141,6 +160,16 @@ describe('perfil e pedidos de inclusão', () => {
     await assertSucceeds(ensureProfile(s.db, user))
     expect((await getDoc(doc(s.db, 'users', s.uid))).data()!.lastLoginAt).toEqual(first.lastLoginAt)
     await assertFails(setDoc(doc(s.db, 'users', s.uid), { ...first, lastLoginAt: serverTimestamp() }))
+  })
+
+  it('o perfil não pode ser apagado nem recriado para furar o intervalo', async () => {
+    const s = student(4)
+    const ref = doc(s.db, 'users', s.uid)
+    const profile = { email: s.email, role: 'student', displayName: 'Aluno', createdAt: serverTimestamp(), lastLoginAt: serverTimestamp() }
+    await assertSucceeds(setDoc(ref, profile))
+    await assertFails(deleteDoc(ref))
+    await assertFails(setDoc(ref, profile))
+    await assertFails(updateDoc(ref, { lastLoginAt: serverTimestamp() }))
   })
 
   it('cancelar e pedir de novo tem teto por turma; o contador não volta', async () => {

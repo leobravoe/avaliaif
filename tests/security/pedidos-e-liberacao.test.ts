@@ -2,6 +2,7 @@ import { assertFails, assertSucceeds, type RulesTestEnvironment } from '@firebas
 import {
   collection,
   collectionGroup,
+  deleteDoc,
   deleteField,
   doc,
   getCountFromServer,
@@ -547,6 +548,44 @@ describe('espelho da liberação (release/state)', () => {
     expect((await mirror(c2, y2))?.status).toBe('open')
     await releaseAllProjects(staff.db, staff, c2, y2)
     expect(await mirror(c2, y2)).toMatchObject({ mode: 'all', status: 'open' })
+  })
+
+  it('co-servidor removido, aluno removido, conta não verificada e quem tenta apagar ou contar ficam de fora', async () => {
+    const { classId, cycleId } = await seedClass(staff, { settings: { projectRelease: 'manual' } })
+    await setProjectRelease(staff.db, staff, classId, cycleId, 'p1', true)
+    const ref = (s: Person) => releaseRef(s.db, classId, cycleId)
+    const copy = { ...(await mirror(classId, cycleId)), updatedAt: serverTimestamp() }
+    const editor = person(env, 'co1', 'co@ifsc.edu.br')
+    await setClassEditors(staff.db, staff, classId, ['co@ifsc.edu.br'])
+    await assertSucceeds(setDoc(ref(editor), copy))
+    await setClassEditors(staff.db, staff, classId, [])
+    await assertFails(setDoc(ref(editor), copy))
+    await assertFails(getDoc(ref(editor)))
+    await setMemberStatus(staff.db, classId, studentEmail(9), 'removed')
+    await assertFails(getDoc(ref(student(9))))
+    await assertFails(getDoc(ref(person(env, 'nv1', studentEmail(10), { email_verified: false }))))
+    await assertFails(getDoc(ref(person(env, 'gm1', 'alguem@gmail.com'))))
+    await assertFails(getCountFromServer(collection(evaluator().db, 'classes', classId, 'cycles', cycleId, 'release')))
+    await assertFails(deleteDoc(ref(staff)))
+    await assertFails(setDoc(releaseRef(staff.db, classId, 'naoexiste'), { releasedProjects: {}, mode: 'all', status: 'draft', updatedAt: serverTimestamp() }))
+    await assertFails(setDoc(ref(staff), { ...copy, releasedProjects: 'p1' }))
+    await assertFails(setDoc(ref(staff), { ...copy, mode: null }))
+  })
+
+  it('o aluno não libera um projeto gravando o ciclo e o espelho no mesmo lote', async () => {
+    const { classId, cycleId } = await seedClass(staff, { settings: { projectRelease: 'manual' } })
+    const s = evaluator()
+    const batch = writeBatch(s.db)
+    batch.update(doc(s.db, 'classes', classId, 'cycles', cycleId), { 'releasedProjects.p1': serverTimestamp(), lastRelease: 'p1', updatedAt: serverTimestamp() })
+    batch.set(releaseRef(s.db, classId, cycleId), { releasedProjects: { p1: serverTimestamp() }, mode: 'manual', status: 'open', updatedAt: serverTimestamp() })
+    await assertFails(batch.commit())
+  })
+
+  it('ciclo em rascunho: o servidor pode espelhar, o aluno não lê', async () => {
+    const { classId, cycleId } = await seedClass(staff, { settings: { projectRelease: 'manual' }, open: false })
+    const cycle = await getCycle(staff.db, classId, cycleId)
+    await assertSucceeds(setDoc(releaseRef(staff.db, classId, cycleId), { releasedProjects: {}, mode: 'manual', status: cycle.status, updatedAt: serverTimestamp() }))
+    await assertFails(getDoc(releaseRef(evaluator().db, classId, cycleId)))
   })
 
   it('no modo padrão o espelho não é criado', async () => {

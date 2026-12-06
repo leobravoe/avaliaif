@@ -452,6 +452,15 @@ Depois da publicação (PR #40), o site publicado mostrou 403 na troca do token:
 
 Próxima pendência: acompanhar por alguns dias, na aba APIs do App Check, a proporção de pedidos verificados ao Firestore; perto de 100%, aplicar o App Check ao Firestore.
 
+## Décima rodada de pentest (06/12/2026)
+
+| Entrega | Verificação |
+| --- | --- |
+| [Rodada de 06/12/2026](SEGURANCA.md#rodada-de-06122026) sobre o espelho `release/state`, os limites de cota (`writes`, `revision`, `asks` e perfil), o diretório e os pedidos de inclusão, e o App Check: nenhum achado | Testes novos do espelho (papéis, ciclo inexistente, tipos, rascunho, lote do aluno) e do contador e do perfil; `test:unit` 70, `test:rules` 99, typecheck e build verdes; `npm audit --omit=dev`, assinaturas e `zizmor` sem achados; `tls-pq.mjs` com os hosts do App Check |
+| Consoles conferidos pelo Chrome, só leitura: Authentication, App Check, API key, chave do reCAPTCHA, contas de serviço e IAM; GitHub por `gh api` | Sem mudança indevida; detalhes em "Acompanhamento das lacunas" |
+
+Próxima pendência: aplicar o App Check ao Firestore quando a aba APIs mostrar perto de 100% de pedidos verificados, e dispensar o alerta do Dependabot do `glob` no `firebase-tools`.
+
 ## Riscos residuais da cota (06/12/2026)
 
 | Entrega | Verificação |

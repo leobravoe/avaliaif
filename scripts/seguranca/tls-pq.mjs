@@ -16,6 +16,9 @@ const DEFAULT_HOSTS = [
   'accounts.google.com',
   'apis.google.com',
   'www.gstatic.com',
+  // App Check (06/12/2026): troca do token e script do reCAPTCHA Enterprise.
+  'content-firebaseappcheck.googleapis.com',
+  'www.google.com',
 ]
 
 const handshake = (host, options) =>
