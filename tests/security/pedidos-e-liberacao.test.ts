@@ -20,6 +20,10 @@ import { assignmentIdFor } from '@avaliaif/shared'
 import {
   OperationError,
   approveJoinRequests,
+  closeCycle,
+  releaseRef,
+  reopenCycle,
+  startEditing,
   cancelJoinRequest,
   countPendingJoinRequests,
   getCycle,
@@ -441,5 +445,99 @@ describe('pedidos de inclusão', () => {
     for (const [i, visitor] of visitors.entries()) await requestToJoin(visitor.db, visitor, classId, { name: `Visitante ${100 + i}`, message: '' })
     expect(await approveJoinRequests(staff.db, staff, classId, visitors.map((visitor) => visitor.email))).toHaveLength(30)
     expect(await countPendingJoinRequests(staff.db, classId)).toBe(0)
+  })
+})
+
+// ---------------------------------------------------------------- Espelho da liberação
+
+describe('espelho da liberação (release/state)', () => {
+  const mirror = async (classId: string, cycleId: string) => (await getDoc(releaseRef(staff.db, classId, cycleId))).data()
+
+  it('acompanha liberação e recolhimento, igual ao ciclo, e não muda com os envios da turma', async () => {
+    const { classId, cycleId } = await seedClass(staff, { settings: { projectRelease: 'manual', publicVoting: true } })
+    // A abertura já cria o espelho, sem liberações.
+    expect(await mirror(classId, cycleId)).toMatchObject({ releasedProjects: {}, mode: 'manual', status: 'open' })
+    await setProjectRelease(staff.db, staff, classId, cycleId, 'p1', true)
+    await setProjectRelease(staff.db, staff, classId, cycleId, 'p2', true)
+    let cycle = await getCycle(staff.db, classId, cycleId)
+    let state = await mirror(classId, cycleId)
+    expect(state?.releasedProjects).toEqual(cycle.releasedProjects)
+    expect(state).toMatchObject({ mode: 'manual', status: 'open' })
+    expect(state?.updatedAt.toMillis()).toBe(cycle.updatedAt.toMillis())
+
+    const before = state?.updatedAt.toMillis()
+    await submit(evaluator(), classId, cycleId, p1)
+    expect((await mirror(classId, cycleId))?.updatedAt.toMillis()).toBe(before)
+
+    await setProjectRelease(staff.db, staff, classId, cycleId, 'p1', false)
+    cycle = await getCycle(staff.db, classId, cycleId)
+    state = await mirror(classId, cycleId)
+    expect(Object.keys(state?.releasedProjects ?? {})).toEqual(['p2'])
+    expect(state?.releasedProjects).toEqual(cycle.releasedProjects)
+    expect(JSON.stringify(state)).not.toContain('@')
+  })
+
+  it('a turma e o público com votação leem; quem está de fora, não; ninguém além do servidor grava', async () => {
+    const { classId, cycleId } = await seedClass(staff, { settings: { projectRelease: 'manual' } })
+    await setProjectRelease(staff.db, staff, classId, cycleId, 'p1', true)
+    const s = evaluator()
+    await assertSucceeds(getDoc(releaseRef(s.db, classId, cycleId)))
+    await assertFails(getDoc(releaseRef(outsider().db, classId, cycleId)))
+    await assertFails(getDoc(releaseRef(otherStaff.db, classId, cycleId)))
+    await assertFails(getDocs(collection(s.db, 'classes', classId, 'cycles', cycleId, 'release')))
+    const state = await mirror(classId, cycleId)
+    const copy = { ...state, updatedAt: serverTimestamp() }
+    await assertFails(setDoc(releaseRef(s.db, classId, cycleId), copy))
+    await assertFails(setDoc(releaseRef(otherStaff.db, classId, cycleId), copy))
+
+    const { classId: c2, cycleId: y2 } = await seedClass(staff, { settings: { projectRelease: 'manual', publicVoting: true } })
+    await setProjectRelease(staff.db, staff, c2, y2, 'p1', true)
+    await assertSucceeds(getDoc(releaseRef(outsider().db, c2, y2)))
+  })
+
+  it('recusa espelho diferente do ciclo', async () => {
+    const { classId, cycleId } = await seedClass(staff, { settings: { projectRelease: 'manual' } })
+    await setProjectRelease(staff.db, staff, classId, cycleId, 'p1', true)
+    const state = (await mirror(classId, cycleId))!
+    const ref = releaseRef(staff.db, classId, cycleId)
+    const base = { releasedProjects: state.releasedProjects, mode: 'manual', status: 'open', updatedAt: serverTimestamp() }
+    await assertFails(setDoc(ref, { ...base, releasedProjects: { ...state.releasedProjects, p2: serverTimestamp() } }))
+    await assertFails(setDoc(ref, { ...base, releasedProjects: {} }))
+    await assertFails(setDoc(ref, { ...base, mode: 'all' }))
+    await assertFails(setDoc(ref, { ...base, status: 'closed' }))
+    await assertFails(setDoc(ref, { ...base, updatedAt: new Date() }))
+    await assertFails(setDoc(ref, { ...base, extra: true }))
+    await assertFails(setDoc(doc(staff.db, 'classes', classId, 'cycles', cycleId, 'release', 'outro'), base))
+    // Liberar no ciclo com o espelho divergente no mesmo lote também é recusado.
+    const batch = writeBatch(staff.db)
+    const audit = doc(collection(staff.db, 'classes', classId, 'auditLogs'))
+    batch.set(audit, { action: 'project.release', cycleId, target: 'p2', reason: '', actorUid: staff.uid, actorEmail: staff.email, at: serverTimestamp() })
+    batch.update(doc(staff.db, 'classes', classId, 'cycles', cycleId), { 'releasedProjects.p2': serverTimestamp(), lastRelease: 'p2', lastAuditId: audit.id, updatedAt: serverTimestamp() })
+    batch.set(ref, base)
+    await assertFails(batch.commit())
+    // Controle: a cópia fiel do ciclo é aceita, mesmo sozinha.
+    await assertSucceeds(setDoc(ref, base))
+    await assertFails(updateDoc(ref, { status: 'closed' }))
+  })
+
+  it('pausa, encerramento, reabertura e "Liberar todos" regravam o espelho', async () => {
+    const { classId, cycleId } = await seedClass(staff, { settings: { projectRelease: 'manual' } })
+    await setProjectRelease(staff.db, staff, classId, cycleId, 'p1', true)
+    await startEditing(staff.db, staff, classId, cycleId, 'Ajuste de critérios')
+    expect((await mirror(classId, cycleId))?.status).toBe('editing')
+
+    const { classId: c2, cycleId: y2 } = await seedClass(staff, { settings: { projectRelease: 'manual', requireAllEvaluations: false } })
+    await closeCycle(staff.db, staff, c2, y2)
+    expect((await mirror(c2, y2))?.status).toBe('closed')
+    await reopenCycle(staff.db, staff, c2, y2, new Date(Date.now() + 48 * hour), 'Prazo novo')
+    expect((await mirror(c2, y2))?.status).toBe('open')
+    await releaseAllProjects(staff.db, staff, c2, y2)
+    expect(await mirror(c2, y2)).toMatchObject({ mode: 'all', status: 'open' })
+  })
+
+  it('no modo padrão o espelho não é criado', async () => {
+    const { classId, cycleId } = await seedClass(staff, { settings: { requireAllEvaluations: false } })
+    await closeCycle(staff.db, staff, classId, cycleId)
+    expect(await mirror(classId, cycleId)).toBeUndefined()
   })
 })

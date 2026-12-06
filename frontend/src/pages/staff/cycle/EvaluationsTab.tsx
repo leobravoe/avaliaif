@@ -3,7 +3,8 @@ import { formatScore, weightedScore } from '@avaliaif/shared'
 import { db } from '../../../config/firebase.ts'
 import { useActor } from '../../../contexts/AuthContext.tsx'
 import { useAction, useAsync } from '../../../hooks/useAsync.ts'
-import { listEvaluations, listModeration, listPublicEvaluations, moderateEvaluation } from '../../../services/operations.ts'
+import { moderateEvaluation } from '../../../services/operations.ts'
+import { staffCycleReads } from '../../../services/cachedReads.ts'
 import { Alert, Badge, Card, Checkbox, Empty, Field, Input, Select, Spinner } from '../../../components/ui/index.tsx'
 import { formatDateTime } from '../../../utils/format.ts'
 import type { CycleContext } from './types.ts'
@@ -13,11 +14,8 @@ const EvaluationsTab = ({ context }: { context: CycleContext }) => {
   const actor = useActor()
   const { classId, cycleId, cycle, projects, members } = context
   const data = useAsync(async () => {
-    const [evaluations, publicEvaluations, moderation] = await Promise.all([
-      listEvaluations(db, classId, cycleId),
-      listPublicEvaluations(db, classId, cycleId),
-      listModeration(db, classId, cycleId),
-    ])
+    const reads = staffCycleReads(classId, cycleId)
+    const [evaluations, publicEvaluations, moderation] = await Promise.all([reads.evaluations(), reads.publicEvaluations(), reads.moderation()])
     return {
       evaluations: [
         ...evaluations.map((item) => ({ ...item, audience: 'class' as const })),

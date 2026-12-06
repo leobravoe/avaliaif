@@ -1,6 +1,6 @@
 import { type ReactNode, createContext, useContext, useEffect, useMemo, useState } from 'react'
 import { GoogleAuthProvider, type User, onAuthStateChanged, signInWithCredential, signInWithPopup, signOut } from 'firebase/auth'
-import { type Role, roleForEmail } from '@avaliaif/shared'
+import { PROFILE_REFRESH_MINUTES, type Role, roleForEmail } from '@avaliaif/shared'
 import { auth, db, googleProvider, useEmulators } from '../config/firebase.ts'
 import { ensureProfile } from '../services/operations.ts'
 import type { Actor } from '../services/operations.ts'
@@ -22,6 +22,29 @@ interface AuthState {
 }
 
 const AuthContext = createContext<AuthState | null>(null)
+
+const PROFILE_MARK = 'avaliaif:perfil-conferido'
+
+/**
+ * Marca, na sessionStorage, que o perfil desta conta foi conferido (e regravado, se preciso) agora.
+ * Dentro da janela de `PROFILE_REFRESH_MINUTES`, recarregar a página não relê o perfil.
+ */
+const markProfileChecked = (uid: string, role: Role) => {
+  try {
+    sessionStorage.setItem(PROFILE_MARK, JSON.stringify({ uid, role, at: Date.now() }))
+  } catch {
+    // Sem sessionStorage (modo restrito): o perfil é conferido a cada carregamento, como antes.
+  }
+}
+
+const profileCheckedRecently = (uid: string, role: Role) => {
+  try {
+    const mark = JSON.parse(sessionStorage.getItem(PROFILE_MARK) ?? 'null') as { uid?: string; role?: string; at?: number } | null
+    return mark?.uid === uid && mark.role === role && typeof mark.at === 'number' && Date.now() - mark.at < PROFILE_REFRESH_MINUTES * 60_000
+  } catch {
+    return false
+  }
+}
 
 const usesGoogle = (user: User) => user.providerData.some((provider) => provider.providerId === 'google.com')
 
@@ -47,7 +70,11 @@ const AuthProvider = ({ children }: { children: ReactNode }) => {
       return
     }
     try {
-      await ensureProfile(db, next)
+      // O perfil foi conferido há pouco nesta aba (inclusive antes de um F5): não relê.
+      if (!profileCheckedRecently(next.uid, derived)) {
+        await ensureProfile(db, next)
+        markProfileChecked(next.uid, derived)
+      }
       setError(null)
     } catch (cause) {
       // O perfil é auxiliar; a autorização vem do token verificado pelas regras. Se a cota diária

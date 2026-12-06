@@ -1,6 +1,6 @@
 import { type DependencyList, useCallback, useEffect, useState } from 'react'
 import { clearQuotaExhausted, isQuotaError, quotaMessage, reportQuotaExhausted } from '../services/quota.ts'
-import { clearReadCache, invalidateReads } from '../services/readCache.ts'
+import { cacheGeneration, clearReadCache, invalidateReads } from '../services/readCache.ts'
 
 interface AsyncState<T> {
   data: T | undefined
@@ -67,6 +67,7 @@ const useAction = () => {
     setBusy(key)
     setError(null)
     setNotice(null)
+    const generation = cacheGeneration()
     try {
       await action()
       clearQuotaExhausted()
@@ -77,8 +78,10 @@ const useAction = () => {
       return false
     } finally {
       // Depois de qualquer tentativa de gravar, as telas voltam a ler do servidor o que pode ter mudado.
+      // Se a própria ação já releu a tela (`reload`), o cache foi esvaziado depois da gravação e o que
+      // veio depois está em dia.
       if (options.invalidate) invalidateReads(options.invalidate)
-      else clearReadCache()
+      else if (cacheGeneration() === generation) clearReadCache()
       setBusy(null)
     }
   }, [])

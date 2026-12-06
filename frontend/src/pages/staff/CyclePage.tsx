@@ -1,9 +1,11 @@
 import { useState } from 'react'
 import { Navigate, useParams } from 'react-router-dom'
-import { PHASE_LABELS, derivePhase, pendingCount } from '@avaliaif/shared'
+import type { Timestamp } from 'firebase/firestore'
+import { type CycleDoc, PHASE_LABELS, type ProjectDoc, derivePhase, pendingCount } from '@avaliaif/shared'
 import { db } from '../../config/firebase.ts'
 import { useAsync } from '../../hooks/useAsync.ts'
-import { backfillProjectCopies, clearCycleIdentifiers, getClass, getCycle, listMembers, listProjects } from '../../services/operations.ts'
+import { type WithId, backfillProjectCopies, clearCycleIdentifiers, getCycle } from '../../services/operations.ts'
+import { getClassCached, listMembersCached, staffCycleReads } from '../../services/cachedReads.ts'
 import { PageHeader } from '../../components/layout/Shell.tsx'
 import { Alert, Badge, Spinner, Stat, Tabs } from '../../components/ui/index.tsx'
 import { formatDateTime, formatPercent, phaseTone } from '../../utils/format.ts'
@@ -19,20 +21,34 @@ import type { CycleContext } from './cycle/types.ts'
 import { CYCLE_TABS, cyclePath, useRouteTab } from '../../utils/routes.ts'
 import { readViewAs, storeViewAs } from '../../utils/viewAs.ts'
 
+/** Ciclos (e situações) já conferidos nesta aba: a manutenção abaixo lê as cópias dos projetos. */
+const maintained = new Set<string>()
+
+/**
+ * Manutenção de ciclos antigos, uma vez por ciclo e situação em cada aba: cada visita à página não
+ * relê as cópias dos projetos. Falhas são refeitas na próxima visita.
+ */
+const maintainCycle = async (classId: string, cycleId: string, cycle: CycleDoc<Timestamp>, projects: Array<WithId<ProjectDoc<Timestamp>>>) => {
+  const key = `${classId}/${cycleId}/${cycle.status}/${projects.length}`
+  if (maintained.has(key)) return
+  // Ciclos antigos podem guardar e-mails de alunos em campos lidos pela turma (SEG-01).
+  const cleared = await clearCycleIdentifiers(db, classId, cycleId, cycle).then(() => true, () => false)
+  // Ciclos abertos antes do SEG-03 podem não ter a cópia dos projetos que a turma passou a ler.
+  const copied = await backfillProjectCopies(db, classId, cycleId, cycle, projects).then(() => true, () => false)
+  if (cleared && copied) maintained.add(key)
+}
 
 const CyclePage = () => {
   const { classId = '', cycleId = '' } = useParams()
   const data = useAsync(async () => {
+    // Situação e contadores do ciclo vêm sempre do servidor; turma, membros e projetos, do cache.
     const [turma, cycle, projects, members] = await Promise.all([
-      getClass(db, classId),
+      getClassCached(classId),
       getCycle(db, classId, cycleId),
-      listProjects(db, classId, cycleId),
-      listMembers(db, classId),
+      staffCycleReads(classId, cycleId).projects(),
+      listMembersCached(classId),
     ])
-    // Ciclos antigos podem guardar e-mails de alunos em campos lidos pela turma (SEG-01).
-    await clearCycleIdentifiers(db, classId, cycleId, cycle).catch(() => false)
-    // Ciclos abertos antes do SEG-03 podem não ter a cópia dos projetos que a turma passou a ler.
-    await backfillProjectCopies(db, classId, cycleId, cycle, projects).catch(() => 0)
+    await maintainCycle(classId, cycleId, cycle, projects)
     return { turma, cycle, projects, members }
   }, [classId, cycleId])
   const { tab, invalid, pathOf, select } = useRouteTab(CYCLE_TABS, 'config', cyclePath(classId, cycleId))

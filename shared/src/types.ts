@@ -177,6 +177,17 @@ interface CycleDoc<T = TimestampLike> {
   updatedAt: T
 }
 
+/**
+ * Espelho da liberação por projeto (`cycles/{id}/release/state`). As regras exigem que seja igual
+ * ao ciclo depois da gravação; o aluno acompanha este documento em vez do ciclo.
+ */
+interface CycleReleaseDoc<T = TimestampLike> {
+  releasedProjects: Record<string, T>
+  mode: ProjectReleaseMode
+  status: CycleStatus
+  updatedAt: T
+}
+
 interface ProjectDoc<T = TimestampLike> {
   title: string
   description: string
@@ -468,6 +479,7 @@ export type {
   CycleSettings,
   CycleCounters,
   CycleDoc,
+  CycleReleaseDoc,
   ProjectDoc,
   ParticipantDoc,
   AssignmentDoc,

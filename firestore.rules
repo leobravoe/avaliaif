@@ -870,6 +870,31 @@ service cloud.firestore {
 
         // ----- Cópia dos projetos (nomes dos integrantes, sem e-mails), gravada na abertura -----
         // Lida pela turma e, com a votação aberta, pelo público geral (SEG-03).
+        // ----- Espelho da liberação por projeto (06/12/2026): o aluno acompanha este documento, que
+        // só muda quando o servidor libera, recolhe ou muda a situação do ciclo, em vez do ciclo,
+        // que muda a cada envio da turma. O conteúdo é sempre igual ao ciclo depois da gravação. -----
+        match /release/{docId} {
+          function mirrorsCycle() {
+            let d = request.resource.data;
+            let after = getAfter(cyclePath(classId, cycleId)).data;
+            return isOwner(classId)
+              && docId == 'state'
+              && d.keys().hasOnly(['releasedProjects', 'mode', 'status', 'updatedAt'])
+              && d.keys().hasAll(['releasedProjects', 'mode', 'status', 'updatedAt'])
+              && d.releasedProjects == after.get('releasedProjects', {})
+              && d.mode == after.settings.get('projectRelease', 'all')
+              && d.status == after.status
+              && d.updatedAt == request.time;
+          }
+
+          allow get: if isOwner(classId)
+            || (isActiveMember(classId) && studentVisibleStatus(cycleData(classId, cycleId).status))
+            || (isStudent() && publicVotingOn(cycleData(classId, cycleId)) && studentVisibleStatus(cycleData(classId, cycleId).status));
+          allow list: if false;
+          allow create, update: if mirrorsCycle();
+          allow delete: if false;
+        }
+
         match /publicProjects/{projectId} {
           function validCopy() {
             let d = request.resource.data;
