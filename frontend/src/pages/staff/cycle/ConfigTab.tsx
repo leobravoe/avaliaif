@@ -219,7 +219,7 @@ const ConfigTab = ({ context }: { context: CycleContext }) => {
           )}
           <div className="flex flex-wrap gap-2">
             <Button busy={action.busy === 'save'} disabled={!form.title.trim()} onClick={() => void save()}>{editing ? 'Salvar alterações' : 'Salvar rascunho'}</Button>
-            <Button variant="secondary" disabled={errors.length > 0} onClick={() => setConfirmOpen(true)}>{editing ? 'Validar e reabrir avaliações…' : 'Validar e abrir ciclo…'}</Button>
+            <Button variant={editing ? 'primary' : 'secondary'} disabled={errors.length > 0} onClick={() => setConfirmOpen(true)}>{editing ? 'Validar e reabrir avaliações…' : 'Validar e abrir ciclo…'}</Button>
           </div>
           <div className="mt-4 flex flex-wrap items-end gap-2 border-t border-slate-200 pt-4">
             <Field label="Salvar critérios, rubrica e regras como modelo">{(id) => <Input id={id} value={templateName} placeholder="Nome do modelo" onChange={(e) => setTemplateName(e.target.value)} />}</Field>

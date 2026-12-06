@@ -478,7 +478,10 @@ Próxima pendência: acompanhar o uso do reCAPTCHA no mês e a proporção de pe
 | A "Auditoria do ciclo" saiu da aba Publicação e virou a aba **Auditoria** (`/auditoria`), depois de Relatórios. Ela lê o histórico só quando é aberta, e a Publicação passou a fazer uma consulta a menos | `routes.test.ts`, typecheck, build e `npm run auditar:console` sem mensagens; conferida no navegador com o seed |
 | Rótulos para a liberação e o recolhimento de projetos, com o nome do projeto | No navegador: "Projeto liberado para avaliação: Aplicativo educacional" |
 
-Próxima pendência: avaliar filtros por tipo de ação na aba Auditoria quando os ciclos reais acumularem muitos registros.
+| Filtro "Tipo de ação" na aba Auditoria, com as ações presentes no ciclo e a contagem de cada uma; a escolha fica na URL (`?acao=liberacao`) | No navegador com o seed: "Todas (3)", "Ciclo aberto (1)", "Projeto liberado para avaliação (2)"; o filtro e o endereço direto mostram só os registros escolhidos |
+| "Validar e reabrir avaliações…" passa a ser o botão verde (principal) durante a edição do ciclo aberto | No navegador: fundo `rgb(21, 128, 61)` com o ciclo pausado |
+
+Próxima pendência: acompanhar se a aba Auditoria precisa de paginação quando os ciclos reais acumularem muitos registros.
 
 ## Etapa 11 — implantação
 
