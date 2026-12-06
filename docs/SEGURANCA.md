@@ -663,6 +663,56 @@ npm run test:rules
 
 Os blocos "diretório de turmas", "pedidos de inclusão" e "liberação por projeto" de `tests/security/pedidos-e-liberacao.test.ts` cobrem esta rodada.
 
+## Rodada de 06/12/2026
+
+**Escopo:** o espelho da liberação `classes/{c}/cycles/{cy}/release/state` (PR leobravoe/avaliaif#39), os limites que protegem a cota (`writes` da avaliação, `revision` do voto público, `asks` dos pedidos e intervalo do perfil, PR leobravoe/avaliaif#36), `classDirectory` e `joinRequests` revistos depois desses PRs, e o App Check com reCAPTCHA Enterprise (PR leobravoe/avaliaif#40). Feita nos emuladores (`demo-avaliaif`), com dados fictícios; o site publicado e os consoles só foram lidos.
+
+**Papéis:** dono da turma, outro servidor com turma própria, co-servidor e ex-co-servidor, aluno ativo, aluno removido, aluno de fora com e sem votação pública, conta sem e-mail verificado e conta `gmail.com`.
+
+**Bateria base antes da rodada:** typecheck e build verdes, `test:unit` (70), `test:rules` (94) e `npm audit --omit=dev` sem vulnerabilidades. Depois da rodada: `test:unit` (70) e `test:rules` (99).
+
+**Resultado:** nenhum achado. Todas as sondas tiveram o resultado esperado; as que valem como regressão entraram em `tests/security/pedidos-e-liberacao.test.ts` (espelho) e `tests/security/cota.test.ts` (contador e perfil).
+
+### Mapa de ataque
+
+| Classe (OWASP API 2023 / Top 10 2025) | Onde no AvaliaIF | Resultado |
+| --- | --- | --- |
+| API1 BOLA / espelho | leitura e gravação do `release/state` por outro servidor, ex-co-servidor, aluno removido, conta não verificada e conta externa; listagem e `count()` da subcoleção; outro id de documento | Negado; o co-servidor grava enquanto está na turma |
+| API3 mass assignment / espelho | mapa com projeto a mais ou a menos, modo ou status diferentes do ciclo, horário do cliente, campo extra, tipos errados (`releasedProjects` como texto, `mode` nulo), ciclo inexistente, exclusão | Negado; só a cópia fiel do ciclo depois do lote é aceita |
+| API5 / API6 fluxo | aluno gravando o ciclo e o espelho no mesmo lote para se liberar; servidor liberando no ciclo com espelho divergente; ciclo em rascunho | Negado; no rascunho o servidor pode espelhar e o aluno não lê |
+| A10:2025 / API4 cota | contador `writes` omitido numa regravação inteira, reiniciado em 1, como texto, documento apagado, avaliação nova para projeto não atribuído; perfil apagado, recriado ou regravado dentro do intervalo; `asks` e `revision` (já cobertos em `cota.test.ts`) | Negado em todos os casos |
+| API1 / diretório e pedidos | os blocos "diretório de turmas" e "pedidos de inclusão" rodados de novo sobre as regras com os limites de cota | Sem mudança |
+| API8 / App Check | bundle publicado (chave do site pública, sem token de depuração nem sourcemaps), CSP com o reCAPTCHA só quando há chave, token de depuração só em `localhost` | Sem achado; ver "Pistas descartadas" |
+| A03:2025, A08, agentes | `npm audit signatures` (859 assinaturas e 146 atestações), scripts de instalação (os mesmos quatro, negados), `uvx zizmor --offline` sem achados, sem caracteres invisíveis, pacotes RSC ausentes | Sem mudança; `npm audit` de desenvolvimento com 15 avisos, todos no `firebase-tools` |
+| Transporte | `tls-pq.mjs` com os dois hosts novos do App Check (`content-firebaseappcheck.googleapis.com` e `www.google.com`), `curl -I` do site | X25519MLKEM768 nos dez hosts; GitHub só TLS 1.2 e 1.3; `http://` redireciona com 301; sem HSTS |
+| Consoles | GitHub por `gh api`; Firebase e Google Cloud pelo Chrome, só leitura | Sem mudança indevida; ver "Acompanhamento das lacunas" |
+
+### Pistas descartadas
+
+- **Espelho desatualizado:** se o espelho ficar para trás (gravado por uma versão antiga do site, por exemplo), só a tela do aluno mostra o estado anterior. As regras da avaliação continuam lendo o documento do ciclo, e a tela só aceita o espelho com `updatedAt` igual ou mais novo que o ciclo carregado.
+- **Token de depuração do App Check no bundle:** o código do SDK que lê `FIREBASE_APPCHECK_DEBUG_TOKEN` vem no bundle, mas o site só o liga em desenvolvimento e nenhum valor é publicado. A chave do site do reCAPTCHA é pública por natureza e restrita a `leobravoe.github.io`.
+- **Mudança na regra 6 do AGENTS.md:** a inclusão do App Check foi pedida pelo responsável e registrada em DECISIONS (06/12/2026), sem faturamento.
+- **Papel novo na conta de serviço:** `firebase-adminsdk` ganhou "Administrador do Firebase App Check" ao registrar o app no App Check. A conta continua sem chaves.
+
+### Lacunas residuais
+
+- **App Check não aplicado ao Firestore:** está em monitoramento. Até a aplicação, um script com a API key e uma conta institucional válida continua lendo e gravando dentro das regras.
+- **Cota do reCAPTCHA Enterprise:** 10.000 avaliações por mês sem custo. Com token de 12 horas, cada navegador gasta cerca de duas por dia; um uso muito maior que o previsto faria a troca do token falhar, e com o App Check aplicado isso bloquearia o site.
+- **Leituras de usuários legítimos:** continuam sem teto nas regras; os limites desta fase são de gravação (lacuna "Limite de requisições").
+- **Alerta do Dependabot do `glob`:** continua aberto, só no `firebase-tools`, à espera da dispensa pelo responsável.
+
+### Como reproduzir
+
+```powershell
+npm run test:rules
+```
+
+```powershell
+node scripts/seguranca/tls-pq.mjs
+```
+
+O bloco "espelho da liberação (release/state)" de `tests/security/pedidos-e-liberacao.test.ts` e os blocos de `tests/security/cota.test.ts` cobrem esta rodada.
+
 ## Acompanhamento das lacunas
 
 Situação atual das lacunas residuais das rodadas acima. Ao fechar uma, atualize a linha e registre no ROADMAP.
@@ -676,10 +726,10 @@ Situação atual das lacunas residuais das rodadas acima. Ao fechar uma, atualiz
 | CSP | Fechada em 03/12/2026: `<meta http-equiv>` gerada no build por `frontend/vite.config.ts`, testada no build com os emuladores (login, resultados, PDF) e no site publicado, com a conta real (login pela janela do Google e páginas do servidor sem violações). Sem `frame-ancestors` nem relatórios, que a meta não aceita |
 | Limite de requisições | Aceita: o plano Spark não tem servidor para aplicá-lo. Reduzida em 06/12/2026: consulta ao diretório limitada a 100 turmas, aviso de prazo longe da renovação da cota e registro das leituras no Cloud Logging, que identifica a conta (ver "Riscos residuais da cota") |
 | Domínio do Google Workspace (`hd`) | Aceita: o token do Firebase não traz o claim; o e-mail verificado exige acesso à caixa institucional |
-| Console do Firebase e do Google Cloud | Conferida em 02/12/2026 e de novo em 03/12/2026. Provedores: só Google. Ações do usuário: proteção contra enumeração de e-mails ligada; inscrição e exclusão ligadas (o login Google cria a conta no primeiro acesso). Domínios autorizados: `avaliaif-516321.firebaseapp.com`, `leobravoe.github.io` e `avaliaif-516321.web.app` (padrão, o console não permite remover; sem Hosting, nada é servido nele). `localhost` removido em 03/12/2026: o desenvolvimento usa os emuladores, e a chave já recusava chamadas de `localhost`. API key "Browser key": restrita aos referenciadores `https://leobravoe.github.io/*` e `https://avaliaif-516321.firebaseapp.com/*` e às APIs Identity Toolkit, Token Service e Cloud Firestore. Cliente OAuth: origens e redirecionamento padrão do Firebase. Conta de serviço `firebase-adminsdk` sem chaves; IAM só com o responsável e essa conta. App Check: não adotado, por decisão de 03/12/2026 (AGENTS limita o Firebase a Authentication e Firestore). Conferida de novo pelo Chrome na quarta rodada de 03/12/2026, sem mudança. Não conferida na rodada de 04/12/2026 (Chrome desconectado) |
-| Configurações do GitHub | Conferidas e ajustadas em 03/12/2026. Pages: origem GitHub Actions, "Enforce HTTPS" obrigatório no domínio padrão, sem domínio próprio. Ambiente `github-pages`: só a `main` publica. Actions: `GITHUB_TOKEN` só leitura por padrão, Actions sem permissão de aprovar PR, sem segredos nem deploy keys. Ajustado: só actions do GitHub (`actions/*`) e com SHA completo obrigatório; aprovação para todo colaborador externo em PR de fork; ruleset "Proteção da main" (sem exclusão nem force push, PR obrigatório sem aprovação mínima, checks `testes` e `validar` verdes, sem lista de exceção); grafo de dependências, alertas do Dependabot, secret scanning com push protection e reporte privado de vulnerabilidades ligados. Conta com passkey e app autenticador. App instalado: ChatGPT Codex Connector, mantido por decisão do responsável. Na quarta rodada de 03/12/2026, a configuração do repositório estava igual. Na conta: uma chave SSH ("SSH laptop", leitura e escrita), nenhum token clássico, um token granular já expirado, os apps instalados ChatGPT Codex Connector e Render, e seis apps OAuth autorizados, dos quais ChatGPT Verification e Cursor nunca usados e JetBrains e Visual Studio Code sem uso há dois anos. Em 03/12/2026, com aprovação do responsável: revogados os apps OAuth ChatGPT Verification, Cursor, JetBrains e Visual Studio Code (ficaram Git Credential Manager e GitHub CLI); token expirado excluído pelo responsável; app Render conferido, com acesso só a outro repositório (`MedCli`), sem acesso ao AvaliaIF |
+| Console do Firebase e do Google Cloud | Conferida em 02/12/2026 e de novo em 03/12/2026. Provedores: só Google. Ações do usuário: proteção contra enumeração de e-mails ligada; inscrição e exclusão ligadas (o login Google cria a conta no primeiro acesso). Domínios autorizados: `avaliaif-516321.firebaseapp.com`, `leobravoe.github.io` e `avaliaif-516321.web.app` (padrão, o console não permite remover; sem Hosting, nada é servido nele). `localhost` removido em 03/12/2026: o desenvolvimento usa os emuladores, e a chave já recusava chamadas de `localhost`. API key "Browser key": restrita aos referenciadores `https://leobravoe.github.io/*` e `https://avaliaif-516321.firebaseapp.com/*` e às APIs Identity Toolkit, Token Service e Cloud Firestore. Cliente OAuth: origens e redirecionamento padrão do Firebase. Conta de serviço `firebase-adminsdk` sem chaves; IAM só com o responsável e essa conta. App Check: não adotado, por decisão de 03/12/2026 (AGENTS limita o Firebase a Authentication e Firestore). Conferida de novo pelo Chrome na quarta rodada de 03/12/2026, sem mudança. Não conferida na rodada de 04/12/2026 (Chrome desconectado). Conferida pelo Chrome em 06/12/2026, depois do App Check: provedores, domínios e ações do usuário sem mudança; API key "Browser key" com os dois referenciadores e quatro APIs (Identity Toolkit, Token Service, Cloud Firestore e Firebase App Check); chave do reCAPTCHA Enterprise "AvaliaIF Web (App Check)" restrita a `leobravoe.github.io`; App Check com Authentication em monitoramento (100% verificados) e Firestore "Não aplicado"; conta de serviço `firebase-adminsdk` sem chaves, agora também com "Administrador do Firebase App Check"; IAM só com o responsável e essa conta. Ao registrar o app no App Check, foi aceito o aviso de termos do Google Cloud, com autorização do responsável; o projeto continua no Spark |
+| Configurações do GitHub | Conferidas e ajustadas em 03/12/2026. Pages: origem GitHub Actions, "Enforce HTTPS" obrigatório no domínio padrão, sem domínio próprio. Ambiente `github-pages`: só a `main` publica. Actions: `GITHUB_TOKEN` só leitura por padrão, Actions sem permissão de aprovar PR, sem segredos nem deploy keys. Ajustado: só actions do GitHub (`actions/*`) e com SHA completo obrigatório; aprovação para todo colaborador externo em PR de fork; ruleset "Proteção da main" (sem exclusão nem force push, PR obrigatório sem aprovação mínima, checks `testes` e `validar` verdes, sem lista de exceção); grafo de dependências, alertas do Dependabot, secret scanning com push protection e reporte privado de vulnerabilidades ligados. Conta com passkey e app autenticador. App instalado: ChatGPT Codex Connector, mantido por decisão do responsável. Na quarta rodada de 03/12/2026, a configuração do repositório estava igual. Na conta: uma chave SSH ("SSH laptop", leitura e escrita), nenhum token clássico, um token granular já expirado, os apps instalados ChatGPT Codex Connector e Render, e seis apps OAuth autorizados, dos quais ChatGPT Verification e Cursor nunca usados e JetBrains e Visual Studio Code sem uso há dois anos. Em 03/12/2026, com aprovação do responsável: revogados os apps OAuth ChatGPT Verification, Cursor, JetBrains e Visual Studio Code (ficaram Git Credential Manager e GitHub CLI); token expirado excluído pelo responsável; app Render conferido, com acesso só a outro repositório (`MedCli`), sem acesso ao AvaliaIF. Em 06/12/2026, por `gh api`: ruleset ativo, actions só por SHA, `GITHUB_TOKEN` só leitura, sem segredos, deploy keys nem webhooks, HTTPS obrigatório, secret scanning com push protection e reporte privado ligados; um alerta aberto do Dependabot (`glob`, desenvolvimento) |
 | Regras em produção | Publicadas pelo responsável depois de cada correção; a última publicação inclui a saída do co-servidor e o autor da nota (03/12/2026). As cópias dos projetos do SEG-03 foram criadas abrindo como servidor os três ciclos reais em 03/12/2026 |
-| Criptografia pós-quântica no transporte | Do provedor. Em 03/12/2026, troca de chaves X25519MLKEM768 em todos os hosts do app; certificados e tokens ainda clássicos. Repetir `tls-pq.mjs` a cada rodada |
+| Criptografia pós-quântica no transporte | Do provedor. Em 03/12/2026, troca de chaves X25519MLKEM768 em todos os hosts do app; certificados e tokens ainda clássicos. Repetir `tls-pq.mjs` a cada rodada. Em 06/12/2026, o script passou a incluir os hosts do App Check; X25519MLKEM768 nos dez |
 | HSTS e cabeçalhos no GitHub Pages | Aceita: o Pages não permite cabeçalhos; HTTPS por redirecionamento 301 e "Enforce HTTPS" |
 | TLS 1.0 e 1.1 nos serviços do Google | Do provedor: aceitos para clientes antigos; navegadores atuais não os negociam |
 | Co-servidor sem aceite e sem saída própria | Fechada em 03/12/2026: o co-servidor deixa a turma sozinho; a inclusão continua sem aceite prévio, por decisão do responsável |
