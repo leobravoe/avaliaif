@@ -10,9 +10,8 @@ import { ajudaCiclo } from '../../../help/ciclo.ts'
 import { type Table, exportCsv, exportPdf, exportXlsx } from '../../../utils/exporters.ts'
 import { formatDateTime } from '../../../utils/format.ts'
 import { projectReportSections } from '../../../utils/projectReport.ts'
+import { consolidatedTable, round } from '../../../utils/consolidatedReport.ts'
 import type { CycleContext } from './types.ts'
-
-const round = (value: number | null | undefined) => (typeof value === 'number' ? Math.round(value * 100) / 100 : null)
 
 const ReportsTab = ({ context }: { context: CycleContext }) => {
   const { classId, cycleId, cycle, turma } = context
@@ -40,23 +39,13 @@ const ReportsTab = ({ context }: { context: CycleContext }) => {
   const titleOf = new Map(projects.map((item) => [item.id, item.title]))
   const submittedIds = new Set(evaluations.filter((item) => item.status === 'submitted').map((item) => item.id))
 
-  const consolidated: Table = {
-    name: 'Notas consolidadas',
-    headers: [
-      'Projeto', 'Equipe', 'Categoria', 'Avaliações', 'Média', 'Mediana', 'Desvio padrão', 'Mínima', 'Máxima',
-      ...(audiences ? ['Avaliações da turma', 'Média da turma', 'Votos do público geral', 'Média do público geral'] : []),
-      ...(cycle.settings.academicComposition.enabled ? ['Nota do servidor'] : []),
-    ],
-    rows: review.projects.map((project) => {
-      const ofAudience = (audience: 'class' | 'public') => audiences?.[audience].projects.find((item) => item.projectId === project.projectId)?.statistics
-      return [
-        project.title, project.teamName, projectCategory(project), project.statistics?.validEvaluations ?? 0, round(project.statistics?.average), round(project.statistics?.median),
-        round(project.statistics?.standardDeviation), round(project.statistics?.minimum), round(project.statistics?.maximum),
-        ...(audiences ? [ofAudience('class')?.validEvaluations ?? 0, round(ofAudience('class')?.average), ofAudience('public')?.validEvaluations ?? 0, round(ofAudience('public')?.average)] : []),
-        ...(cycle.settings.academicComposition.enabled ? [grades[project.projectId]?.grade ?? null] : []),
-      ]
-    }),
-  }
+  const consolidated = consolidatedTable({
+    projects: review.projects,
+    memberNamesOf: new Map(projects.map((item) => [item.id, item.memberNames])),
+    nameOf,
+    audiences,
+    grades: cycle.settings.academicComposition.enabled ? grades : null,
+  })
   const byCriterion: Table = {
     name: 'Notas por critério',
     headers: ['Projeto', ...criteria.map((item) => `${item.name} (peso ${item.weight})`)],
