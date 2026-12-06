@@ -113,7 +113,7 @@ const ConfigTab = ({ context }: { context: CycleContext }) => {
       {action.error && <Alert tone="danger">{action.error}</Alert>}
       {action.notice && <Alert tone="success">{action.notice}</Alert>}
 
-      <Card title="Dados do ciclo">
+      <Card title="Dados do ciclo" help={ajudaCiclo.configurarCiclo}>
         <Fieldset disabled={!editable} className="grid gap-4 sm:grid-cols-2">
           <div className="sm:col-span-2"><Field label="Título *">{(id) => <Input id={id} value={form.title} maxLength={200} onChange={(e) => setForm({ ...form, title: e.target.value })} />}</Field></div>
           <div className="sm:col-span-2"><Field label="Descrição e orientações" help={ajudaCiclo.descricao} helpNote={lockNote}>{(id) => <Textarea id={id} rows={4} value={form.description} maxLength={5000} onChange={(e) => setForm({ ...form, description: e.target.value })} />}</Field></div>

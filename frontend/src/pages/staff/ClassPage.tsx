@@ -272,6 +272,23 @@ const CyclesTab = ({ classId, classActive }: { classId: string; classActive: boo
           })}
         </ul>
       )}
+      <Card className="mt-6" title="Como criar um ciclo" help={ajudaCiclo.cicloVisaoGeral}>
+        <ol className="list-decimal space-y-1 pl-5 text-sm text-slate-700">
+          <li>Clique em <strong>Novo ciclo</strong>, dê um título e escolha um modelo de critérios ou deixe os critérios padrão.</li>
+          <li>Confira a <strong>abertura</strong> e o <strong>encerramento</strong> e clique em <strong>Criar ciclo</strong>.</li>
+          <li>O ciclo nasce como <strong>rascunho</strong>, que os alunos ainda não veem, e abre na aba Configuração.</li>
+          <li>Na Configuração, escreva as orientações e ajuste critérios, rubrica, regras, liberação, comentários e visibilidade. Clique em <strong>Salvar rascunho</strong> quantas vezes quiser.</li>
+          <li>Cadastre os projetos na aba <strong>Projetos</strong>. Com tudo pronto, use <strong>Validar e abrir ciclo</strong>.</li>
+        </ol>
+        <details className="mt-3 rounded-lg border border-slate-200 bg-slate-50 text-sm">
+          <summary className="cursor-pointer px-3 py-2 font-semibold text-brand-700">Ver em vídeo: criar um ciclo</summary>
+          <HelpVideo id="criar-ciclo" className="rounded-b-lg" label="Vídeo: como criar um ciclo pelo botão Novo ciclo: título, modelo de critérios, abertura e encerramento. Ambiente de teste com dados fictícios." />
+        </details>
+        <details className="mt-2 rounded-lg border border-slate-200 bg-slate-50 text-sm">
+          <summary className="cursor-pointer px-3 py-2 font-semibold text-brand-700">Ver em vídeo: configurar um ciclo já criado</summary>
+          <HelpVideo id="configurar-ciclo" className="rounded-b-lg" label="Vídeo: como configurar um ciclo já criado na aba Configuração: orientações, critérios, rubrica, regras, visibilidade, nota acadêmica e modelo. Ambiente de teste com dados fictícios." />
+        </details>
+      </Card>
       <Modal title="Novo ciclo de avaliação" help={ajudaCiclo.cicloVisaoGeral} open={creating} onClose={() => setCreating(false)} busy={action.busy === 'create'} dirty={form.title.trim() !== ''} footer={
         <Button busy={action.busy === 'create'} disabled={!form.title.trim()} onClick={() => void action.run('create', async () => {
           const template = (templates.data ?? []).find((item) => item.id === form.templateId)
