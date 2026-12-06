@@ -43,6 +43,26 @@
       ]
     },
     {
+      "id": "criar-ciclo",
+      "titulo": "Criar um ciclo de avaliação",
+      "partes": ["app"],
+      "resumo": [
+        "Turma → Ciclos de avaliação → Novo ciclo → título, modelo de critérios, abertura e encerramento → Criar ciclo",
+        "O ciclo nasce como Rascunho: os alunos ainda não o veem.",
+        "Próximo passo: aba Configuração. O botão ? explica cada campo."
+      ]
+    },
+    {
+      "id": "configurar-ciclo",
+      "titulo": "Configurar um ciclo já criado",
+      "partes": ["app"],
+      "resumo": [
+        "Configuração → orientações e datas → critérios (nome, descrição, peso, nota máxima) → rubrica",
+        "Regras → liberação → comentários → visibilidade → nota acadêmica → Salvar rascunho",
+        "Salve como modelo para reutilizar. Depois: Projetos → Validar e abrir ciclo."
+      ]
+    },
+    {
       "id": "aluno-avaliar",
       "titulo": "Como o aluno avalia um projeto",
       "partes": ["app"],

@@ -1,5 +1,5 @@
 /** Vídeos de ajuda em `assets/videos` (gerados por scripts/videos; docs/VIDEOS.md). */
-type HelpVideoId = 'criar-turma' | 'sigaa-participantes' | 'projetos-planilha' | 'aluno-avaliar' | 'aluno-resultados'
+type HelpVideoId = 'criar-turma' | 'criar-ciclo' | 'configurar-ciclo' | 'sigaa-participantes' | 'projetos-planilha' | 'aluno-avaliar' | 'aluno-resultados'
 
 /** Trecho de um tópico: um título opcional, um parágrafo e/ou uma lista. */
 interface HelpBlock {

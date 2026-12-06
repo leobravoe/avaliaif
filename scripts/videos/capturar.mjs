@@ -100,6 +100,19 @@ const recorder = (page, dir, device) => {
         push({ kind: 'hold', seconds: 0.35 })
       }
     },
+    /**
+     * Escolhe uma opção de um <select>. A lista nativa não aparece na captura, por isso o vídeo
+     * mostra o clique no campo e, na cena seguinte, o valor já escolhido.
+     */
+    select: async (locator, value, { seconds = 1, wait = 400 } = {}) => {
+      const to = await point(locator)
+      push({ kind: 'move', to, seconds })
+      push({ kind: 'click', seconds: 0.5 })
+      push({ kind: 'hold', seconds: 0.3 })
+      await locator.selectOption(value)
+      await settle(wait)
+      await shot()
+    },
     /** Atalho de teclado mostrado na tela (no celular, o nome da ação). */
     keys: (keys, label, seconds = 2) => push({ kind: 'keys', keys, label, seconds }),
     /** Rola até o elemento e abre uma cena (transição suave na montagem). */

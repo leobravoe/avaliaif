@@ -495,6 +495,16 @@ Bateria: `test:unit` 75, typecheck, build e `auditar:console` (servidor 27 pági
 
 Próxima pendência: revisar os textos da ajuda com quem usa o sistema nos ciclos reais e ajustar os tópicos que gerarem dúvida.
 
+## Vídeos de criar e configurar ciclo (06/12/2026)
+
+| Entrega | Verificação |
+| --- | --- |
+| Vídeo `criar-ciclo` (46 s no computador, 48 s no celular): aba Ciclos, Novo ciclo, título, modelo de critérios, abertura, encerramento, folga das 13:00, botão "?", Criar ciclo e o rascunho | Capturado nos emuladores com o seed; quadros conferidos nas duas versões |
+| Vídeo `configurar-ciclo` (81 s no computador, 85 s no celular): orientações, datas, critérios (peso relativo, adicionar e remover), rubrica, regras, liberação por apresentação, comentários, visibilidade, nota acadêmica, salvar modelo, Salvar rascunho e o aviso no topo | Idem; `capturar.mjs` ganhou `rec.select` para campos `<select>` |
+| Cartão "Como criar um ciclo" na aba Ciclos da turma, com cinco passos e os dois vídeos; vídeo de criar na ajuda do modal Novo ciclo; tópico "Como configurar o ciclo" no card Dados do ciclo, com o vídeo de configurar | `test:unit`, typecheck, build e `auditar:console` |
+
+Próxima pendência: o aviso "Configuração salva." aparece no topo da aba, longe do botão Salvar rascunho; avaliar mostrá-lo também junto do botão.
+
 ## Etapa 11 — implantação
 
 | Item | Situação |

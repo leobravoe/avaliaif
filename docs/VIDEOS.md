@@ -7,6 +7,8 @@ Os vídeos de passo a passo do AvaliaIF são gerados por scripts versionados em 
 | Vídeo (`id`) | Página | Partes |
 | --- | --- | --- |
 | `criar-turma` | Minhas turmas, cartão "Como funciona" | AvaliaIF |
+| `criar-ciclo` | Turma › Ciclos, cartão "Como criar um ciclo", e ajuda "?" do modal Novo ciclo | AvaliaIF |
+| `configurar-ciclo` | Turma › Ciclos, cartão "Como criar um ciclo", e ajuda "?" do card Dados do ciclo (aba Configuração) | AvaliaIF |
 | `sigaa-participantes` | Turma › Alunos, cartão "Importar do SIGAA" | SIGAA (externo) + AvaliaIF |
 | `projetos-planilha` | Ciclo › Projetos › Importar projetos | Planilha (externo) + AvaliaIF |
 | `aluno-avaliar` | Página do ciclo do aluno, cartão "Como avaliar" | AvaliaIF |
@@ -34,7 +36,7 @@ Cada vídeo tem duas versões, em `frontend/src/assets/videos/<id>-computador.mp
 - **Legenda:** faixa verde com o número do passo e uma frase no imperativo. À direita (ou acima, no celular), a nota sobre os dados: "Ambiente de teste, dados fictícios" ou "Nomes dos alunos borrados".
 - **Atalhos:** teclas desenhadas no centro da tela (Ctrl + V); no celular, um balão com o nome da ação.
 - **Transições:** 0,3 s entre telas; cartão de abertura com o título e cartão final com o resumo do caminho.
-- **Duração:** de 30 s a 60 s. Um passo por frase; 1 a 2 s de pausa para ler cada mudança.
+- **Duração:** de 30 s a 60 s; vídeos que percorrem uma tela longa, como `configurar-ciclo`, até 90 s. Um passo por frase; 1 a 2 s de pausa para ler cada mudança.
 
 ## Dados e privacidade
 

@@ -41,7 +41,30 @@ const cicloVisaoGeral: HelpTopic = {
     },
     { text: 'Tudo o que é preenchido ao criar o ciclo pode ser ajustado depois, na aba Configuração, enquanto ele for rascunho.' },
   ],
+  video: { id: 'criar-ciclo', label: 'Vídeo: como criar um ciclo pelo botão Novo ciclo: título, modelo de critérios, abertura e encerramento. Ambiente de teste com dados fictícios.' },
   related: () => [modeloCriterios, abertura, prazo, fase],
+}
+
+const configurarCiclo: HelpTopic = {
+  title: 'Como configurar o ciclo',
+  summary: 'Enquanto o ciclo for rascunho, esta aba pode ser alterada e salva quantas vezes for preciso. Os alunos só veem o ciclo depois de "Validar e abrir ciclo".',
+  blocks: [
+    {
+      heading: 'Passo a passo',
+      items: [
+        'Dados do ciclo: título, orientações para os alunos, abertura e prazo de encerramento.',
+        'Critérios: nome, descrição para o aluno, peso relativo e nota máxima. "Adicionar critério" inclui outro; a lixeira remove.',
+        'Rubrica: as faixas que traduzem a nota em classificação, mostradas ao aluno ao avaliar.',
+        'Regras: escala, mínimo para divulgar, edição de avaliações enviadas, autoavaliação e exigência de todas as avaliações.',
+        'Liberação, comentários, visibilidade dos resultados e, se precisar, a nota acadêmica.',
+        'Clique em "Salvar rascunho". O aviso "Configuração salva." aparece no topo da aba.',
+        'Se quiser reutilizar, salve critérios, rubrica e regras como modelo.',
+        'Depois, cadastre os projetos na aba Projetos e use "Validar e abrir ciclo".',
+      ],
+    },
+  ],
+  video: { id: 'configurar-ciclo', label: 'Vídeo: como configurar um ciclo já criado na aba Configuração: orientações, critérios, rubrica, regras, visibilidade, nota acadêmica e modelo. Ambiente de teste com dados fictícios.' },
+  related: () => [cicloVisaoGeral, criterios, visibilidade, validarAbrir],
 }
 
 const modeloCriterios: HelpTopic = {
@@ -640,6 +663,7 @@ const testarVisibilidade: HelpTopic = {
 
 const ajudaCiclo = {
   cicloVisaoGeral,
+  configurarCiclo,
   modeloCriterios,
   abertura,
   prazo,
