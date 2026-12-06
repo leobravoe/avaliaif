@@ -5,7 +5,8 @@ import { useActor } from '../../../contexts/AuthContext.tsx'
 import { useAction, useAsync } from '../../../hooks/useAsync.ts'
 import { moderateEvaluation } from '../../../services/operations.ts'
 import { staffCycleReads } from '../../../services/cachedReads.ts'
-import { Alert, Badge, Card, Checkbox, Empty, Field, Input, Select, Spinner } from '../../../components/ui/index.tsx'
+import { Alert, Badge, Card, Checkbox, Empty, Field, HelpButton, Input, Select, Spinner } from '../../../components/ui/index.tsx'
+import { ajudaCiclo } from '../../../help/ciclo.ts'
 import { formatDateTime } from '../../../utils/format.ts'
 import type { CycleContext } from './types.ts'
 import { useQueryParam } from '../../../utils/routes.ts'
@@ -59,7 +60,7 @@ const EvaluationsTab = ({ context }: { context: CycleContext }) => {
 
   return (
     <div className="space-y-4">
-      <Alert tone="info">Respostas individuais visíveis somente ao servidor responsável. As respostas originais não podem ser alteradas; a moderação apenas impede a divulgação de um comentário.{!canModerate && ' A moderação fica disponível após o encerramento.'}</Alert>
+      <Alert tone="info">Respostas individuais visíveis somente ao servidor responsável. As respostas originais não podem ser alteradas; a moderação apenas impede a divulgação de um comentário.{!canModerate && ' A moderação fica disponível após o encerramento.'} <HelpButton topic={ajudaCiclo.moderacao} /></Alert>
       {data.error && <Alert tone="danger">{data.error}</Alert>}
       {action.error && <Alert tone="danger">{action.error}</Alert>}
       <div className="flex flex-wrap gap-3">
@@ -70,7 +71,7 @@ const EvaluationsTab = ({ context }: { context: CycleContext }) => {
           </Select>
         )}</Field>
         {(data.data?.evaluations ?? []).some((item) => item.audience === 'public') && (
-          <Field label="Origem">{(id) => (
+          <Field label="Origem" help={ajudaCiclo.origem}>{(id) => (
             <Select id={id} value={origin} onChange={(e) => setOrigin(e.target.value)}>
               <option value="">Turma e público geral</option>
               <option value="class">Alunos da turma</option>
@@ -78,7 +79,7 @@ const EvaluationsTab = ({ context }: { context: CycleContext }) => {
             </Select>
           )}</Field>
         )}
-        <Field label="Situação">{(id) => (
+        <Field label="Situação" help={ajudaCiclo.situacaoAvaliacao}>{(id) => (
           <Select id={id} value={status} onChange={(e) => setStatus(e.target.value)}>
             <option value="submitted">Enviadas</option>
             <option value="draft">Rascunhos</option>

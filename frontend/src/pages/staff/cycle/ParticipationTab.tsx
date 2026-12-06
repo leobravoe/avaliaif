@@ -5,7 +5,8 @@ import { useActor } from '../../../contexts/AuthContext.tsx'
 import { useAction, useAsync } from '../../../hooks/useAsync.ts'
 import { waiveAssignment } from '../../../services/operations.ts'
 import { staffCycleReads } from '../../../services/cachedReads.ts'
-import { Alert, Badge, Button, Checkbox, Field, Input, Modal, Spinner, Textarea } from '../../../components/ui/index.tsx'
+import { Alert, Badge, Button, Checkbox, Field, HelpButton, Input, Modal, Spinner, Textarea } from '../../../components/ui/index.tsx'
+import { ajudaCiclo } from '../../../help/ciclo.ts'
 import { formatDateTime } from '../../../utils/format.ts'
 import type { CycleContext } from './types.ts'
 
@@ -114,7 +115,7 @@ const ParticipationTab = ({ context }: { context: CycleContext }) => {
       </div>
       {canWaive && matrix.some((row) => row.pending > 0) && (
         <div className="flex flex-wrap items-center gap-2 rounded-lg bg-slate-50 p-3 text-sm">
-          <span className="text-slate-700">Alunos ausentes ou desistentes: marque-os na primeira coluna e dispense as pendências de uma vez.</span>
+          <span className="flex items-center gap-1.5 text-slate-700">Alunos ausentes ou desistentes: marque-os na primeira coluna e dispense as pendências de uma vez.<HelpButton topic={ajudaCiclo.dispensa} /></span>
           <Button variant="ghost" className="min-h-8 px-2 text-xs" onClick={() => setChosen(new Set(matrix.filter((row) => row.resolved === 0 && row.required > 0).map((row) => row.participant.email)))}>Marcar quem não enviou nenhuma</Button>
           {chosen.size > 0 && <Button variant="ghost" className="min-h-8 px-2 text-xs" onClick={() => setChosen(new Set())}>Limpar seleção</Button>}
           <Button variant="secondary" className="min-h-8" disabled={chosenRows.length === 0} onClick={() => setWaiver({ ids: chosenRows.flatMap(pendingIds), reason: '', students: chosenRows.length })}>
@@ -122,10 +123,13 @@ const ParticipationTab = ({ context }: { context: CycleContext }) => {
           </Button>
         </div>
       )}
-      <div className="flex flex-wrap gap-3 text-xs" aria-label="Legenda">
-        {(['submitted', 'pending', 'draft', 'waived', 'none'] as CellState[]).map((state) => (
-          <span key={state} className="flex items-center gap-1"><span className={`grid size-6 place-items-center rounded font-bold ${cellView[state].className}`}>{cellView[state].symbol}</span>{cellView[state].label}</span>
-        ))}
+      <div className="flex flex-wrap items-center gap-3 text-xs">
+        <div className="flex flex-wrap gap-3" role="group" aria-label="Legenda">
+          {(['submitted', 'pending', 'draft', 'waived', 'none'] as CellState[]).map((state) => (
+            <span key={state} className="flex items-center gap-1"><span className={`grid size-6 place-items-center rounded font-bold ${cellView[state].className}`}>{cellView[state].symbol}</span>{cellView[state].label}</span>
+          ))}
+        </div>
+        <HelpButton topic={ajudaCiclo.matriz} />
       </div>
       <div className="overflow-x-auto rounded-xl bg-white shadow-sm ring-1 ring-slate-200">
         <table className="w-full text-sm">
@@ -209,7 +213,7 @@ const ParticipationTab = ({ context }: { context: CycleContext }) => {
         )}
       </Modal>
 
-      <Modal title="Dispensa justificada" open={waiver !== null} onClose={() => setWaiver(null)} busy={action.busy === 'waive'} dirty={(waiver?.reason.trim() ?? '') !== ''} footer={
+      <Modal title="Dispensa justificada" help={ajudaCiclo.dispensa} open={waiver !== null} onClose={() => setWaiver(null)} busy={action.busy === 'waive'} dirty={(waiver?.reason.trim() ?? '') !== ''} footer={
         <Button busy={action.busy === 'waive'} disabled={!waiver || waiver.reason.trim().length < 5} onClick={() => void submitWaiver()}>Registrar dispensa ({waiver?.ids.length ?? 0})</Button>
       }>
         {waiver && (

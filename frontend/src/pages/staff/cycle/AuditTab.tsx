@@ -2,6 +2,7 @@ import { db } from '../../../config/firebase.ts'
 import { useAsync } from '../../../hooks/useAsync.ts'
 import { listAuditLogs } from '../../../services/operations.ts'
 import { Alert, Card, Field, Select, Spinner } from '../../../components/ui/index.tsx'
+import { ajudaCiclo } from '../../../help/ciclo.ts'
 import { formatDateTime } from '../../../utils/format.ts'
 import { useQueryParam } from '../../../utils/routes.ts'
 import type { CycleContext } from './types.ts'
@@ -48,7 +49,7 @@ const AuditTab = ({ context }: { context: CycleContext }) => {
   return (
     <div className="space-y-6">
       {data.error && <Alert tone="danger">{data.error}</Alert>}
-      <Card title="Auditoria do ciclo">
+      <Card title="Auditoria do ciclo" help={ajudaCiclo.auditoria}>
         <p className="-mt-2 mb-3 text-sm text-slate-600">Registro permanente das decisões tomadas no ciclo, da mais recente para a mais antiga. Os registros não podem ser editados nem apagados.</p>
         {present.length > 1 && (
           <div className="mb-3 max-w-sm">

@@ -7,7 +7,8 @@ import { useAsync } from '../../hooks/useAsync.ts'
 import { type WithId, backfillProjectCopies, clearCycleIdentifiers, getCycle } from '../../services/operations.ts'
 import { getClassCached, listMembersCached, staffCycleReads } from '../../services/cachedReads.ts'
 import { PageHeader } from '../../components/layout/Shell.tsx'
-import { Alert, Badge, Spinner, Stat, Tabs } from '../../components/ui/index.tsx'
+import { Alert, Badge, HelpButton, Spinner, Stat, Tabs } from '../../components/ui/index.tsx'
+import { ajudaCiclo } from '../../help/ciclo.ts'
 import { formatDateTime, formatPercent, phaseTone } from '../../utils/format.ts'
 import ConfigTab from './cycle/ConfigTab.tsx'
 import ProjectsTab from './cycle/ProjectsTab.tsx'
@@ -85,14 +86,14 @@ const CyclePage = () => {
       <PageHeader
         crumbs={[{ label: 'Minhas turmas', to: '/servidor' }, { label: turma.name, to: `/servidor/turmas/${classId}` }, { label: cycle.title }]}
         title={cycle.title}
-        subtitle={<span className="flex flex-wrap items-center gap-2"><Badge tone={phaseTone(phase)}>{PHASE_LABELS[phase]}</Badge> {formatDateTime(cycle.startAt)} → {formatDateTime(cycle.endAt)}</span>}
+        subtitle={<span className="flex flex-wrap items-center gap-2"><Badge tone={phaseTone(phase)}>{PHASE_LABELS[phase]}</Badge><HelpButton topic={ajudaCiclo.fase} /> {formatDateTime(cycle.startAt)} → {formatDateTime(cycle.endAt)}</span>}
       />
       {opened && (
         <div className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-4">
-          <Stat label="Avaliações esperadas" value={cycle.counters.expected} />
-          <Stat label="Recebidas" value={cycle.counters.submitted} hint={cycle.counters.waived ? `${cycle.counters.waived} dispensadas` : undefined} tone="success" />
-          <Stat label="Pendentes" value={pendingCount(cycle.counters)} tone={pendingCount(cycle.counters) ? 'pending' : 'success'} />
-          <Stat label="Conclusão geral" value={formatPercent(cycle.counters.expected ? (done / cycle.counters.expected) * 100 : 0)} />
+          <Stat label="Avaliações esperadas" value={cycle.counters.expected} help={ajudaCiclo.avaliacoesEsperadas} />
+          <Stat label="Recebidas" help={ajudaCiclo.recebidas} value={cycle.counters.submitted} hint={cycle.counters.waived ? `${cycle.counters.waived} dispensadas` : undefined} tone="success" />
+          <Stat label="Pendentes" help={ajudaCiclo.pendentes} value={pendingCount(cycle.counters)} tone={pendingCount(cycle.counters) ? 'pending' : 'success'} />
+          <Stat label="Conclusão geral" help={ajudaCiclo.conclusao} value={formatPercent(cycle.counters.expected ? (done / cycle.counters.expected) * 100 : 0)} />
         </div>
       )}
       <Tabs items={tabs} active={tab} onChange={(id) => select(id as keyof typeof CYCLE_TABS)} />

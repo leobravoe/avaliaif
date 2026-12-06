@@ -7,7 +7,8 @@ import { useAction, useAsync } from '../../../hooks/useAsync.ts'
 import { saveStaffGrade } from '../../../services/operations.ts'
 import { staffCycleReads } from '../../../services/cachedReads.ts'
 import { CriteriaRadar, DistributionChart, ScoreBars } from '../../../components/charts/index.tsx'
-import { Alert, Badge, Button, Card, Checkbox, Field, Input, Select, Spinner, Stat } from '../../../components/ui/index.tsx'
+import { Alert, Badge, Button, Card, Checkbox, Field, HelpButton, Input, Select, Spinner, Stat } from '../../../components/ui/index.tsx'
+import { ajudaCiclo } from '../../../help/ciclo.ts'
 import { AUDIENCE_LABELS, type AudienceFilter } from '../../../components/results/ResultView.tsx'
 import { type CategoryChoice, CategoryFilter, categoriesOf, inCategory, positionsBy } from '../../../components/results/CategoryFilter.tsx'
 import type { CycleContext } from './types.ts'
@@ -69,7 +70,7 @@ const ResultsTab = ({ context }: { context: CycleContext }) => {
       )}
       {audiences && (
         <div className="flex flex-wrap items-end gap-3">
-          <Field label="Avaliações consideradas" hint={`${full.publicEvaluations} votos do público geral recebidos.`}>{(id, d) => (
+          <Field label="Avaliações consideradas" help={ajudaCiclo.publicoConsiderado} hint={`${full.publicEvaluations} votos do público geral recebidos.`}>{(id, d) => (
             <Select id={id} aria-describedby={d} value={audience} onChange={(e) => setAudience(e.target.value as AudienceFilter)}>
               {(Object.keys(AUDIENCE_LABELS) as AudienceFilter[]).map((key) => <option key={key} value={key}>{AUDIENCE_LABELS[key]}</option>)}
             </Select>
@@ -78,10 +79,10 @@ const ResultsTab = ({ context }: { context: CycleContext }) => {
       )}
       <CategoryFilter categories={categories} value={category} onChange={(value) => { setCategory(value); setCompare([]) }} />
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Stat label={category === null ? 'Nota média geral' : `Nota média — ${category}`} value={formatScore(groupAverage)} hint="Média entre projetos" />
+        <Stat label={category === null ? 'Nota média geral' : `Nota média — ${category}`} value={formatScore(groupAverage)} hint="Média entre projetos" help={ajudaCiclo.notaMediaGeral} />
         <Stat label="Maior média" value={formatScore(best?.statistics?.average)} hint={best?.title} />
         <Stat label="Projetos avaliados" value={evaluated} hint={`${evaluated} de ${projects.length}`} />
-        <Stat label="Avaliações válidas" value={projects.reduce((sum, project) => sum + (project.statistics?.validEvaluations ?? 0), 0)} />
+        <Stat label="Avaliações válidas" help={ajudaCiclo.avaliacoesValidas} value={projects.reduce((sum, project) => sum + (project.statistics?.validEvaluations ?? 0), 0)} />
       </div>
       <div className="grid gap-6 lg:grid-cols-2">
         <ScoreBars title={category === null ? 'Desempenho dos projetos' : `Desempenho dos projetos — ${category}`} description={`Média ponderada de cada projeto, escala 0 a ${scale}.`} max={scale} data={ranked.map((project) => ({ label: project.title, value: project.statistics?.average ?? null }))} />
@@ -101,12 +102,12 @@ const ResultsTab = ({ context }: { context: CycleContext }) => {
         )}
       </Card>
       <div className="space-y-4">
-        {ranked.map((project) => {
+        {ranked.map((project, index) => {
           const stats = project.statistics
           const grade = grades[project.projectId]?.grade ?? null
           const composed = composition.enabled ? academicGrade(stats?.average ?? null, grade, composition.peerWeight) : null
           return (
-            <Card key={project.projectId} title={project.title} actions={
+            <Card key={project.projectId} title={project.title} help={index === 0 ? ajudaCiclo.estatisticas : undefined} actions={
               <span className="flex flex-wrap items-center gap-2">
                 <Badge tone="neutral">{projectCategory(project)}{positions.get(project.projectId) ? ` · ${positions.get(project.projectId)}º${category === null ? ' geral' : ''}` : ''}</Badge>
                 {stats && <Badge tone="info">{rubricLabel(stats.average, scale, cycle.rubric)}</Badge>}
@@ -133,6 +134,7 @@ const ResultsTab = ({ context }: { context: CycleContext }) => {
                         <p className="font-semibold">Composição da nota acadêmica</p>
                         <div className="mt-2 flex flex-wrap items-center gap-2">
                           <label className="text-xs text-slate-600" htmlFor={`grade-${project.projectId}`}>Nota do servidor</label>
+                          <HelpButton topic={ajudaCiclo.notaServidor} note={gradesLocked ? 'Neste ciclo, a nota do servidor está fixa porque os resultados já foram publicados.' : undefined} />
                           <Input id={`grade-${project.projectId}`} type="number" min={0} max={scale} step="any" className="w-24" disabled={gradesLocked} value={gradeDraft[project.projectId] ?? (grade ?? '')} onChange={(e) => setGradeDraft({ ...gradeDraft, [project.projectId]: e.target.value })} />
                           <Button variant="secondary" className="min-h-8 px-3" disabled={gradesLocked} busy={action.busy === project.projectId} onClick={() => void action.run(project.projectId, async () => {
                             const raw = gradeDraft[project.projectId]

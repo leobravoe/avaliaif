@@ -5,6 +5,7 @@ import { useActor } from '../../../contexts/AuthContext.tsx'
 import { useAction } from '../../../hooks/useAsync.ts'
 import { releaseAllProjects, setProjectRelease } from '../../../services/operations.ts'
 import { Alert, Badge, Button, Card } from '../../../components/ui/index.tsx'
+import { ajudaCiclo } from '../../../help/ciclo.ts'
 import { formatDateTime } from '../../../utils/format.ts'
 import type { CycleContext } from './types.ts'
 
@@ -39,7 +40,7 @@ const ReleasePanel = ({ context }: { context: CycleContext }) => {
   }
 
   return (
-    <Card title={`Liberação das avaliações (${released} de ${ordered.length})`} actions={
+    <Card title={`Liberação das avaliações (${released} de ${ordered.length})`} help={ajudaCiclo.liberacaoPorProjeto} actions={
       <Button variant="secondary" className="min-h-8" busy={action.busy === 'all'} onClick={() => {
         if (!window.confirm('Liberar todos os projetos de uma vez? O ciclo passa a "Todos os projetos" e não volta à liberação por projeto enquanto estiver em avaliação.')) return
         void action.run('all', async () => {

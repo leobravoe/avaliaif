@@ -6,6 +6,7 @@ import { useAsync } from '../../../hooks/useAsync.ts'
 import { listParticipants } from '../../../services/operations.ts'
 import { ScoreBars } from '../../../components/charts/index.tsx'
 import { Alert, Button, Card, Field, Select, Spinner, Stat, cx } from '../../../components/ui/index.tsx'
+import { ajudaCiclo } from '../../../help/ciclo.ts'
 import { useQueryParam } from '../../../utils/routes.ts'
 import { storeViewAs } from '../../../utils/viewAs.ts'
 import { entryHref } from '../../../routing.ts'
@@ -80,7 +81,7 @@ const StudentViewTab = ({ context, initialEmail, onSelect }: { context: CycleCon
     <div className="space-y-6">
       <Card>
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_auto]">
-          <Field label="Ver como" hint={ownProject ? `Integra "${ownProject.title}".` : 'Não integra nenhum projeto deste ciclo.'}>{(id, d) => (
+          <Field label="Ver como" help={ajudaCiclo.visaoAluno} hint={ownProject ? `Integra "${ownProject.title}".` : 'Não integra nenhum projeto deste ciclo.'}>{(id, d) => (
             <Select id={id} aria-describedby={d} value={chosen.email} onChange={(e) => onSelect?.(e.target.value)}>
               {people.data!.map((item) => <option key={item.email} value={item.email}>{item.name || item.email} — {item.email}</option>)}
             </Select>
@@ -103,7 +104,7 @@ const StudentViewTab = ({ context, initialEmail, onSelect }: { context: CycleCon
         </div>
         {stage === 'previa' && (
           <div className="mt-4 grid gap-4 border-t border-slate-100 pt-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Field label="Dados">{(id) => (
+            <Field label="Dados" help={ajudaCiclo.previaDados}>{(id) => (
               <Select id={id} value={options.source} onChange={(e) => previewOptions.setSource(e.target.value as 'simulated' | 'real')}>
                 <option value="simulated">Simulados</option>
                 <option value="real" disabled={!previewOptions.opened}>Reais recebidos{previewOptions.opened ? '' : ' (após abrir o ciclo)'}</option>
@@ -118,7 +119,7 @@ const StudentViewTab = ({ context, initialEmail, onSelect }: { context: CycleCon
                 </Select>
               )}</Field>
             )}
-            <Field label="Testar visibilidade" hint={options.visibility === cycle.settings.resultsVisibility ? 'Configuração atual do ciclo.' : 'Apenas nesta prévia.'}>{(id, d) => (
+            <Field label="Testar visibilidade" help={ajudaCiclo.testarVisibilidade} hint={options.visibility === cycle.settings.resultsVisibility ? 'Configuração atual do ciclo.' : 'Apenas nesta prévia.'}>{(id, d) => (
               <Select id={id} aria-describedby={d} value={options.visibility} onChange={(e) => previewOptions.setVisibility(e.target.value as Visibility)}>
                 {Object.entries(VISIBILITY_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
               </Select>
