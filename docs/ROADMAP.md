@@ -415,7 +415,7 @@ Próxima pendência: no modo de liberação por projeto, cada envio regrava o do
 
 Bateria: `test:unit` 68, typecheck, build e `auditar:console` sem achados.
 
-Próxima pendência: na próxima publicação, dar F5 numa página profunda logo depois do deploy e conferir o console sem 404.
+Verificado em 06/12/2026, logo depois da publicação do PR #39: F5 na página de um ciclo real carregou a versão nova (`d2f2a38`), sem mensagens no console nem recursos com erro.
 
 ## Menos releituras no envio (06/12/2026)
 
@@ -439,6 +439,16 @@ Próxima pendência: separar a liberação por projeto num documento próprio, p
 Bateria: `test:unit` 70, `test:rules` 94, typecheck, build e `auditar:console`.
 
 Próxima pendência: App Check com reCAPTCHA Enterprise, para dificultar leituras e gravações por scripts fora do site.
+
+## App Check (06/12/2026)
+
+| Entrega | Verificação |
+| --- | --- |
+| reCAPTCHA Enterprise API ativada e chave Web `AvaliaIF Web (App Check)` criada no Google Cloud, restrita a `leobravoe.github.io`, sem faturamento; app Web registrado no App Check com token de 12 horas | Console: app "Registrado", projeto no Spark |
+| `initializeAppCheck` com `ReCaptchaEnterpriseProvider` quando há `VITE_APP_CHECK_SITE_KEY` (variável do repositório e `pages.yml`); desligado nos emuladores; token de depuração opcional em `localhost` | typecheck, build com e sem a chave (CSP só com a chave), `auditar:console` nos emuladores |
+| CSP com o reCAPTCHA e a troca de token, só com a chave | Conferida no `dist/index.html` |
+
+Próxima pendência: depois da publicação, conferir no console do navegador do site publicado que o reCAPTCHA não gera mensagens, e na aba APIs do App Check que os pedidos chegam verificados; então aplicar o App Check ao Firestore.
 
 ## Etapa 11 — implantação
 

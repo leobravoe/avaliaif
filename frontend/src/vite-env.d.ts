@@ -12,5 +12,9 @@ interface ImportMetaEnv {
   readonly VITE_FIREBASE_APP_ID?: string
   /** Client ID Web do OAuth (público), usado pelo botão do Google Identity Services. */
   readonly VITE_GOOGLE_CLIENT_ID?: string
+  /** Chave de site (pública) do reCAPTCHA Enterprise usada pelo App Check. */
+  readonly VITE_APP_CHECK_SITE_KEY?: string
+  /** Token de depuração do App Check para desenvolver em localhost contra o projeto real (só no .env.local). */
+  readonly VITE_APP_CHECK_DEBUG_TOKEN?: string
   readonly VITE_USE_EMULATORS?: string
 }

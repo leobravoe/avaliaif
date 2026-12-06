@@ -36,13 +36,18 @@ const contentSecurityPolicy = (env: Record<string, string>): Plugin => ({
   transformIndexHtml() {
     const emulators = env.VITE_USE_EMULATORS === 'true' ? ['http://127.0.0.1:8080', 'http://127.0.0.1:9099'] : []
     const authDomain = env.VITE_FIREBASE_AUTH_DOMAIN || 'avaliaif-516321.firebaseapp.com'
+    // App Check (reCAPTCHA Enterprise): script e iframe do reCAPTCHA e a troca do token.
+    const appCheck = env.VITE_APP_CHECK_SITE_KEY && env.VITE_USE_EMULATORS !== 'true'
+    const recaptchaScripts = appCheck ? ['https://www.google.com/recaptcha/', 'https://www.gstatic.com/recaptcha/'] : []
+    const recaptchaFrames = appCheck ? ['https://www.google.com/recaptcha/', 'https://recaptcha.google.com/recaptcha/'] : []
+    const recaptchaConnect = appCheck ? ['https://content-firebaseappcheck.googleapis.com', 'https://www.google.com/recaptcha/'] : []
     const policy = [
       "default-src 'self'",
-      "script-src 'self' https://apis.google.com https://accounts.google.com/gsi/client",
+      ["script-src 'self' https://apis.google.com https://accounts.google.com/gsi/client", ...recaptchaScripts].join(' '),
       ['connect-src', "'self'", 'https://firestore.googleapis.com', 'https://identitytoolkit.googleapis.com',
         'https://securetoken.googleapis.com', 'https://www.googleapis.com', 'https://apis.google.com',
-        'https://accounts.google.com/gsi/', ...emulators].join(' '),
-      ['frame-src', "'self'", `https://${authDomain}`, 'https://accounts.google.com', ...emulators].join(' '),
+        'https://accounts.google.com/gsi/', ...recaptchaConnect, ...emulators].join(' '),
+      ['frame-src', "'self'", `https://${authDomain}`, 'https://accounts.google.com', ...recaptchaFrames, ...emulators].join(' '),
       "img-src 'self' data: blob: https:",
       "media-src 'self'",
       "style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style",
