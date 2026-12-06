@@ -3,7 +3,7 @@ import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import type { Role } from '@avaliaif/shared'
 import { useAuth } from './contexts/AuthContext.tsx'
 import { Shell } from './components/layout/Shell.tsx'
-import { Spinner } from './components/ui/index.tsx'
+import { HelpProvider, Spinner } from './components/ui/index.tsx'
 import LoginPage from './pages/public/LoginPage.tsx'
 
 const ClassesPage = lazy(() => import('./pages/staff/ClassesPage.tsx'))
@@ -37,24 +37,27 @@ const Home = () => {
   return <Navigate to={auth.role === 'staff' ? '/servidor' : '/aluno'} replace />
 }
 
+// A ajuda contextual fica acima das rotas: inclusive a tela do aluno em iframe (`bare`) tem o diálogo.
 const App = () => (
-  <Routes>
-    <Route path="/" element={<Home />} />
-    <Route path="/entrar" element={<LoginPage />} />
-    <Route path="/servidor" element={<RequireRole role="staff"><ClassesPage /></RequireRole>} />
-    {/* O último trecho (:tab) é a aba aberta; sem ele, abre a aba padrão. */}
-    <Route path="/servidor/turmas/:classId/:tab?" element={<RequireRole role="staff"><ClassPage /></RequireRole>} />
-    <Route path="/servidor/turmas/:classId/ciclos/:cycleId/tela-do-aluno" element={<RequireRole role="staff" bare><StudentScreenPage /></RequireRole>} />
-    <Route path="/servidor/turmas/:classId/ciclos/:cycleId/:tab?" element={<RequireRole role="staff"><StaffCyclePage /></RequireRole>} />
-    <Route path="/aluno" element={<RequireRole role="student"><StudentHome /></RequireRole>} />
-    <Route path="/aluno/encontrar-turmas" element={<RequireRole role="student"><FindClassesPage /></RequireRole>} />
-    <Route path="/aluno/turmas/:classId/ciclos/:cycleId" element={<RequireRole role="student"><StudentCyclePage /></RequireRole>} />
-    <Route path="/aluno/turmas/:classId/ciclos/:cycleId/avaliar/:projectId" element={<RequireRole role="student"><EvaluatePage /></RequireRole>} />
-    <Route path="/aluno/turmas/:classId/ciclos/:cycleId/resultados/:tab?" element={<RequireRole role="student"><StudentResultsPage /></RequireRole>} />
-    <Route path="/aluno/publico/:classId/:cycleId" element={<RequireRole role="student"><PublicCyclePage /></RequireRole>} />
-    <Route path="/aluno/publico/:classId/:cycleId/avaliar/:projectId" element={<RequireRole role="student"><PublicEvaluatePage /></RequireRole>} />
-    <Route path="*" element={<Navigate to="/" replace />} />
-  </Routes>
+  <HelpProvider>
+    <Routes>
+      <Route path="/" element={<Home />} />
+      <Route path="/entrar" element={<LoginPage />} />
+      <Route path="/servidor" element={<RequireRole role="staff"><ClassesPage /></RequireRole>} />
+      {/* O último trecho (:tab) é a aba aberta; sem ele, abre a aba padrão. */}
+      <Route path="/servidor/turmas/:classId/:tab?" element={<RequireRole role="staff"><ClassPage /></RequireRole>} />
+      <Route path="/servidor/turmas/:classId/ciclos/:cycleId/tela-do-aluno" element={<RequireRole role="staff" bare><StudentScreenPage /></RequireRole>} />
+      <Route path="/servidor/turmas/:classId/ciclos/:cycleId/:tab?" element={<RequireRole role="staff"><StaffCyclePage /></RequireRole>} />
+      <Route path="/aluno" element={<RequireRole role="student"><StudentHome /></RequireRole>} />
+      <Route path="/aluno/encontrar-turmas" element={<RequireRole role="student"><FindClassesPage /></RequireRole>} />
+      <Route path="/aluno/turmas/:classId/ciclos/:cycleId" element={<RequireRole role="student"><StudentCyclePage /></RequireRole>} />
+      <Route path="/aluno/turmas/:classId/ciclos/:cycleId/avaliar/:projectId" element={<RequireRole role="student"><EvaluatePage /></RequireRole>} />
+      <Route path="/aluno/turmas/:classId/ciclos/:cycleId/resultados/:tab?" element={<RequireRole role="student"><StudentResultsPage /></RequireRole>} />
+      <Route path="/aluno/publico/:classId/:cycleId" element={<RequireRole role="student"><PublicCyclePage /></RequireRole>} />
+      <Route path="/aluno/publico/:classId/:cycleId/avaliar/:projectId" element={<RequireRole role="student"><PublicEvaluatePage /></RequireRole>} />
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  </HelpProvider>
 )
 
 export default App

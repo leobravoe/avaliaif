@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { CheckCircle2, Circle } from 'lucide-react'
-import { pendingCount } from '@avaliaif/shared'
+import { VISIBILITY_LABELS, pendingCount } from '@avaliaif/shared'
 import { db } from '../../../config/firebase.ts'
 import { useActor } from '../../../contexts/AuthContext.tsx'
 import { useAction, useAsync } from '../../../hooks/useAsync.ts'
@@ -17,11 +17,13 @@ import {
   revokePublication,
 } from '../../../services/operations.ts'
 import { Alert, Badge, Button, Card, Checkbox, Field, Input, Modal, Select, Spinner, Textarea } from '../../../components/ui/index.tsx'
+import { ajudaCiclo } from '../../../help/ciclo.ts'
 import { formatDateTime, fromLocalInput, toLocalInput } from '../../../utils/format.ts'
 import { deadlineQuotaHint } from '../../../services/quota.ts'
 import type { CycleContext } from './types.ts'
 
-const visibilityNames: Record<string, string> = { private: 'privado', comparative: 'comparativo', shared: 'compartilhado', open: 'aberto à turma' }
+/** Nome da visibilidade no meio de uma frase ("visibilidade comparativo"). */
+const visibilityNames: Record<string, string> = Object.fromEntries(Object.entries(VISIBILITY_LABELS).map(([key, label]) => [key, label.toLocaleLowerCase('pt-BR')]))
 
 const statusLabels = { preparing: 'Em preparo (não visível)', complete: 'Visível', superseded: 'Substituída', revoked: 'Revogada' }
 
@@ -114,7 +116,7 @@ const PublicationTab = ({ context }: { context: CycleContext }) => {
       {data.error && <Alert tone="danger">{data.error}</Alert>}
       {action.error && <Alert tone="danger">{action.error}</Alert>}
       {action.notice && <Alert tone="success">{action.notice}</Alert>}
-      <Card title="Central de publicação" actions={<Badge tone={cycle.status === 'published' ? 'success' : 'neutral'}>{cycle.status === 'published' ? `Publicado (versão ${cycle.publicationVersion})` : 'Não publicado'}</Badge>}>
+      <Card title="Central de publicação" help={ajudaCiclo.centralPublicacao} actions={<Badge tone={cycle.status === 'published' ? 'success' : 'neutral'}>{cycle.status === 'published' ? `Publicado (versão ${cycle.publicationVersion})` : 'Não publicado'}</Badge>}>
         <h3 className="mb-2 text-sm font-semibold">Requisitos para publicação</h3>
         <ul className="space-y-1 text-sm">
           {requirements.map((item) => (
@@ -159,7 +161,7 @@ const PublicationTab = ({ context }: { context: CycleContext }) => {
       </Card>
 
       {['open', 'closed', 'published'].includes(cycle.status) && (
-        <Card title="Visibilidade dos resultados">
+        <Card title="Visibilidade dos resultados" help={ajudaCiclo.visibilidade}>
           <p className="-mt-2 mb-3 text-sm text-slate-600">
             Define o que os alunos veem ao publicar. Pode ser alterada sem reabrir as avaliações.
             {cycle.status === 'published' && ' Com resultados publicados, salvar gera uma nova versão com a visibilidade escolhida, e os alunos a veem na hora.'}
@@ -167,18 +169,18 @@ const PublicationTab = ({ context }: { context: CycleContext }) => {
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Os alunos veem">{(id) => (
               <Select id={id} value={visibility.resultsVisibility} onChange={(e) => setVisibility({ ...visibility, resultsVisibility: e.target.value as typeof visibility.resultsVisibility })}>
-                <option value="private">Privado — só o próprio projeto</option>
-                <option value="comparative">Comparativo — + média da turma</option>
-                <option value="shared">Compartilhado — + médias dos projetos</option>
-                <option value="open">Aberto à turma — resultados de todos os projetos</option>
+                <option value="private">{VISIBILITY_LABELS.private} — só o próprio projeto</option>
+                <option value="comparative">{VISIBILITY_LABELS.comparative} — + média da turma</option>
+                <option value="shared">{VISIBILITY_LABELS.shared} — + médias dos projetos</option>
+                <option value="open">{VISIBILITY_LABELS.open} — resultados de todos os projetos</option>
               </Select>
             )}</Field>
             <div className="space-y-2 pt-1">
               {(visibility.resultsVisibility === 'shared' || visibility.resultsVisibility === 'open') && (
-                <Checkbox label="Mostrar classificação entre projetos" checked={visibility.showRanking} onChange={(value) => setVisibility({ ...visibility, showRanking: value })} />
+                <Checkbox label="Mostrar classificação entre projetos" help={ajudaCiclo.classificacao} checked={visibility.showRanking} onChange={(value) => setVisibility({ ...visibility, showRanking: value })} />
               )}
               {visibility.resultsVisibility === 'open' && (
-                <Checkbox label="Mostrar os comentários recebidos pelos outros projetos" checked={visibility.showOtherComments} onChange={(value) => setVisibility({ ...visibility, showOtherComments: value })} />
+                <Checkbox label="Mostrar os comentários recebidos pelos outros projetos" help={ajudaCiclo.comentariosOutros} checked={visibility.showOtherComments} onChange={(value) => setVisibility({ ...visibility, showOtherComments: value })} />
               )}
             </div>
           </div>
@@ -211,7 +213,7 @@ const PublicationTab = ({ context }: { context: CycleContext }) => {
         </Card>
       )}
 
-      <Card title="Histórico de publicações">
+      <Card title="Histórico de publicações" help={ajudaCiclo.versoes}>
         {(data.data?.publications ?? []).length === 0 ? <p className="text-sm text-slate-600">Nenhuma versão publicada.</p> : (
           <table className="w-full text-sm">
             <thead><tr className="text-left text-slate-600"><th className="py-1">Versão</th><th>Situação</th><th>Criada</th><th>Encerrada</th><th>Motivo</th></tr></thead>
@@ -230,7 +232,7 @@ const PublicationTab = ({ context }: { context: CycleContext }) => {
         )}
       </Card>
 
-      <Modal title={dialog ? { publish: 'Publicar resultados', republish: 'Republicar resultados', revoke: 'Revogar publicação', reopen: 'Reabrir avaliações', archive: 'Arquivar ciclo', relax: 'Permitir encerrar com pendências', visibility: 'Alterar visibilidade e republicar', apply: 'Aplicar a visibilidade aos alunos' }[dialog.kind] : ''} open={dialog !== null} onClose={() => setDialog(null)} busy={dialog !== null && action.busy === dialog.kind}
+      <Modal title={dialog ? { publish: 'Publicar resultados', republish: 'Republicar resultados', revoke: 'Revogar publicação', reopen: 'Reabrir avaliações', archive: 'Arquivar ciclo', relax: 'Permitir encerrar com pendências', visibility: 'Alterar visibilidade e republicar', apply: 'Aplicar a visibilidade aos alunos' }[dialog.kind] : ''} help={dialog?.kind === 'relax' ? ajudaCiclo.encerrarComPendencias : dialog?.kind === 'visibility' || dialog?.kind === 'apply' ? ajudaCiclo.visibilidade : ajudaCiclo.centralPublicacao} open={dialog !== null} onClose={() => setDialog(null)} busy={dialog !== null && action.busy === dialog.kind}
         dirty={dialog !== null && dialog.kind !== 'visibility' && dialog.kind !== 'apply' && dialog.reason.trim() !== ''} footer={
         <>
           <Button variant="secondary" onClick={() => setDialog(null)}>Cancelar</Button>

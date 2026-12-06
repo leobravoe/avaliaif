@@ -10,7 +10,8 @@ import { useLiveCycle } from '../../hooks/useLiveCycle.ts'
 import { publicEvaluationId, saveEvaluation, savePublicEvaluation } from '../../services/operations.ts'
 import { loadPublicCycleCached, publicCycleKey } from '../../services/cachedReads.ts'
 import { type Crumb, PageHeader } from '../../components/layout/Shell.tsx'
-import { Alert, Badge, Button, Card, Field, Spinner, Textarea, cx } from '../../components/ui/index.tsx'
+import { Alert, Badge, Button, Card, Field, Fieldset, Spinner, Textarea, cx } from '../../components/ui/index.tsx'
+import { ajudaAluno } from '../../help/aluno.ts'
 import { ScoreInput } from '../../components/score/ScoreInput.tsx'
 import { formatDateTime } from '../../utils/format.ts'
 import { useStudentCycle } from './StudentCyclePage.tsx'
@@ -222,7 +223,7 @@ const EvaluationScreen = ({ storageId, cycle, project, evaluation, crumbs, allow
           </section>
         </aside>
         <form onSubmit={(event) => { event.preventDefault(); void persist(true) }} className="min-w-0 space-y-6">
-          <Card title="Notas por critério">
+          <Card title="Notas por critério" help={ajudaAluno.notasPorCriterio} helpNote={!allowDraft ? undefined : cycle.settings.allowEvaluationEditing ? 'Neste ciclo, uma avaliação enviada pode ser alterada até o prazo.' : 'Neste ciclo, o envio é definitivo: confira as notas antes de enviar.'}>
             <p className="-mt-2 mb-4 text-sm text-slate-600">Arraste o marcador, toque no trilho, use − e + ou digite a nota.</p>
             <div className="space-y-4">
               {criteria.map((criterion) => (
@@ -241,16 +242,16 @@ const EvaluationScreen = ({ storageId, cycle, project, evaluation, crumbs, allow
             </div>
           </Card>
           {cycle.settings.allowComments && (
-            <Card title="Feedback para a equipe">
+            <Card title="Feedback para a equipe" help={ajudaAluno.feedback}>
               <p className="mb-3 text-sm text-slate-600">Os comentários são divulgados sem identificar você. Seja respeitoso e específico.</p>
-              <fieldset disabled={!editable} className="space-y-4">
+              <Fieldset disabled={!editable} className="space-y-4">
                 <Field label={`Pontos positivos${cycle.settings.requirePositiveFeedback ? ' *' : ''}`} hint={`${form.strengths.length}/${MAX_FEEDBACK_LENGTH}`}>
                   {(id, d) => <Textarea id={id} aria-describedby={d} rows={4} maxLength={MAX_FEEDBACK_LENGTH} value={form.strengths} onChange={(e) => update({ strengths: e.target.value })} placeholder="O que foi bem desenvolvido no projeto?" />}
                 </Field>
                 <Field label={`Sugestões de melhoria${cycle.settings.requireImprovementFeedback ? ' *' : ''}`} hint={`${form.improvements.length}/${MAX_FEEDBACK_LENGTH}`}>
                   {(id, d) => <Textarea id={id} aria-describedby={d} rows={4} maxLength={MAX_FEEDBACK_LENGTH} value={form.improvements} onChange={(e) => update({ improvements: e.target.value })} placeholder="O que poderia ser aperfeiçoado?" />}
                 </Field>
-              </fieldset>
+              </Fieldset>
             </Card>
           )}
           {action.error && <Alert tone="danger" title="Não foi salvo">{action.error} Suas respostas continuam neste formulário e neste navegador.</Alert>}

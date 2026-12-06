@@ -241,6 +241,22 @@ const PHASE_LABELS: Record<CyclePhase, string> = {
   archived: 'Arquivado',
 }
 
+/** Nome de cada visibilidade dos resultados, igual em todas as telas. */
+const VISIBILITY_LABELS: Record<CycleSettings['resultsVisibility'], string> = {
+  private: 'Privado',
+  comparative: 'Comparativo',
+  shared: 'Compartilhado',
+  open: 'Aberto à turma',
+}
+
+/** O que os alunos veem em cada visibilidade, numa frase (ajuda e dicas dos campos). */
+const VISIBILITY_SUMMARIES: Record<CycleSettings['resultsVisibility'], string> = {
+  private: 'cada equipe vê apenas a própria nota, gráficos e comentários.',
+  comparative: 'inclui a média da turma e a comparação do projeto com ela.',
+  shared: 'inclui também as notas dos demais projetos, sem os comentários deles.',
+  open: 'todos os alunos da turma veem os resultados completos de todos os projetos e podem comparar.',
+}
+
 const pendingCount = (counters: CycleCounters): number =>
   Math.max(0, counters.expected - counters.submitted - counters.waived)
 
@@ -299,5 +315,7 @@ export {
   derivePhase,
   pendingCount,
   PHASE_LABELS,
+  VISIBILITY_LABELS,
+  VISIBILITY_SUMMARIES,
 }
 export type { ReopenPlan, ConfigInput, RosterMember, ProjectRef, PlannedAssignment, PlannedParticipant, OpeningPlan, CyclePhase }

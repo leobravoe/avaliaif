@@ -11,6 +11,7 @@ import { PageHeader } from '../../components/layout/Shell.tsx'
 import { Alert, Badge, Button, Card, Checkbox, ColorDot, Empty, Modal, Spinner, cx } from '../../components/ui/index.tsx'
 import { ClassForm } from './ClassForm.tsx'
 import { HelpVideo } from '../../components/ui/HelpVideo.tsx'
+import { ajudaTurma } from '../../help/turma.ts'
 
 const ClassesPage = () => {
   const actor = useActor()
@@ -70,7 +71,7 @@ const ClassesPage = () => {
           })}
         </ul>
       )}
-      <Modal title="Nova turma" open={creating} onClose={() => { setCreating(false); setCreateDirty(false) }} busy={action.busy === 'create'} dirty={createDirty}>
+      <Modal title="Nova turma" help={ajudaTurma.turma} open={creating} onClose={() => { setCreating(false); setCreateDirty(false) }} busy={action.busy === 'create'} dirty={createDirty}>
         {action.error && <div className="mb-3"><Alert tone="danger">{action.error}</Alert></div>}
         <ClassForm
           submitLabel="Criar turma"

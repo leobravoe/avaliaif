@@ -483,6 +483,18 @@ Próxima pendência: acompanhar o uso do reCAPTCHA no mês e a proporção de pe
 
 Próxima pendência: acompanhar se a aba Auditoria precisa de paginação quando os ciclos reais acumularem muitos registros.
 
+## Ajuda contextual (06/12/2026)
+
+| Entrega | Verificação |
+| --- | --- |
+| Botão "?" ao lado de campos, cards, indicadores e modais, que abre um diálogo explicativo com "Veja também" e "Voltar". Cobre o modal "Novo ciclo", o cabeçalho e as nove abas do ciclo, as páginas de turma (SIGAA, lista, pedidos, servidores, duplicar, arquivar, nova turma) e, para o aluno, o formulário de avaliação e os resultados. Campos travados mostram o motivo do bloqueio no topo da ajuda | No navegador (emuladores): ajuda aberta sobre o "Novo ciclo" preenchido; Esc fecha só a ajuda, o título continua digitado e o foco volta ao "?"; "Veja também" e "Voltar"; os 28 "?" da Configuração de um ciclo aberto funcionam com 45 campos bloqueados; Peso e Nota máxima continuam alinhados; 375 px sem rolagem horizontal |
+| Infraestrutura: `HelpProvider` na raiz, `HelpButton`, prop `help`/`helpNote` em `Field`, `Checkbox`, `Card`, `Stat` e `Modal`; `Fieldset` no lugar de `<fieldset disabled>`; `aria-labelledby` nos modais; tópicos em `frontend/src/help/` com números das constantes de `shared`; `VISIBILITY_LABELS` e `VISIBILITY_SUMMARIES` em `shared` | `help.test.ts` (texto, títulos únicos, relacionados, sem e-mail nem valor quebrado, todo tópico usado); build com os textos nos chunks `ciclo`, `turma` e `aluno` |
+| `auditar:console` abre um "?" por página e testa a ajuda dentro do "Novo ciclo": Esc fecha só a ajuda e o Esc seguinte pede confirmação de descarte | Executado sem achados |
+
+Bateria: `test:unit` 75, typecheck, build e `auditar:console` (servidor 27 páginas, aluno 10, aluno de fora 3) sem achados.
+
+Próxima pendência: revisar os textos da ajuda com quem usa o sistema nos ciclos reais e ajustar os tópicos que gerarem dúvida.
+
 ## Etapa 11 — implantação
 
 | Item | Situação |

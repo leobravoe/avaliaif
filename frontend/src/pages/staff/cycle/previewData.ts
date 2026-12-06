@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { type CycleSettings, type ReviewEvaluation, buildPreview, planOpening, projectCategory, simulateEvaluations, simulatePublicVotes } from '@avaliaif/shared'
+import { type CycleSettings, type ReviewEvaluation, VISIBILITY_LABELS, buildPreview, planOpening, projectCategory, simulateEvaluations, simulatePublicVotes } from '@avaliaif/shared'
 import { db } from '../../../config/firebase.ts'
 import { useAsync } from '../../../hooks/useAsync.ts'
 import { listAssignments, listModeration, listStaffGrades, loadReviewInput } from '../../../services/operations.ts'
@@ -7,13 +7,6 @@ import { useQueryParam } from '../../../utils/routes.ts'
 import type { CycleContext } from './types.ts'
 
 type Visibility = CycleSettings['resultsVisibility']
-
-const VISIBILITY_LABELS: Record<Visibility, string> = {
-  private: 'Privado',
-  comparative: 'Comparativo',
-  shared: 'Compartilhado',
-  open: 'Aberto à turma',
-}
 
 const COMPLETIONS = { '100': 1, '85': 0.85, '50': 0.5 } as const
 

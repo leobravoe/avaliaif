@@ -1,7 +1,25 @@
-import { type ButtonHTMLAttributes, type InputHTMLAttributes, type KeyboardEvent, type MouseEvent, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes, useEffect, useId, useRef } from 'react'
+import { type ButtonHTMLAttributes, type InputHTMLAttributes, type KeyboardEvent, type MouseEvent, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes, createContext, useContext, useEffect, useId, useRef } from 'react'
 import { AlertTriangle, Check, CheckCircle2, Info, Loader2, X } from 'lucide-react'
+import { cx } from './cx.ts'
+import { HelpButton, HelpProvider, type HelpTopic } from './Help.tsx'
 
-const cx = (...classes: Array<string | false | null | undefined>) => classes.filter(Boolean).join(' ')
+/**
+ * Bloqueio de um grupo de campos. Substitui o `<fieldset disabled>`, que desativaria também os
+ * botões de ajuda: a explicação de um campo travado continua acessível.
+ */
+const LockedContext = createContext(false)
+
+const Fieldset = ({ disabled = false, className, children }: { disabled?: boolean; className?: string; children: ReactNode }) => (
+  <fieldset className={className} aria-disabled={disabled || undefined}>
+    <LockedContext.Provider value={disabled}>{children}</LockedContext.Provider>
+  </fieldset>
+)
+
+/** Ajuda opcional de um componente: o tópico e, se houver, a situação do campo nesta tela. */
+interface HelpProps {
+  help?: HelpTopic
+  helpNote?: string
+}
 
 type Variant = 'primary' | 'secondary' | 'danger' | 'ghost'
 
@@ -22,24 +40,32 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 const buttonClass = (variant: Variant = 'primary', className?: string) =>
   cx('inline-flex min-h-10 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition', variants[variant], className)
 
-const Button = ({ variant = 'primary', busy, icon, className, children, disabled, type = 'button', ...rest }: ButtonProps) => (
-  <button
-    type={type}
-    className={cx('inline-flex min-h-10 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition disabled:cursor-not-allowed', variants[variant], className)}
-    disabled={disabled || busy}
-    aria-busy={busy || undefined}
-    {...rest}
-  >
-    {busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : icon}
-    {children}
-  </button>
-)
+const Button = ({ variant = 'primary', busy, icon, className, children, disabled, type = 'button', ...rest }: ButtonProps) => {
+  const locked = useContext(LockedContext)
+  return (
+    <button
+      type={type}
+      className={cx('inline-flex min-h-10 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition disabled:cursor-not-allowed', variants[variant], className)}
+      disabled={disabled || busy || locked}
+      aria-busy={busy || undefined}
+      {...rest}
+    >
+      {busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : icon}
+      {children}
+    </button>
+  )
+}
 
-const Card = ({ title, actions, children, className }: { title?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string }) => (
+const Card = ({ title, actions, children, className, help, helpNote }: { title?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string } & HelpProps) => (
   <section className={cx('rounded-xl bg-white p-4 shadow-sm ring-1 ring-slate-200 sm:p-6', className)}>
     {(title || actions) && (
       <header className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        {title && <h2 className="text-lg font-semibold">{title}</h2>}
+        {title && (
+          <div className="flex min-w-0 items-center gap-1.5">
+            <h2 className="text-lg font-semibold">{title}</h2>
+            {help && <HelpButton topic={help} note={helpNote} />}
+          </div>
+        )}
         {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
       </header>
     )}
@@ -47,12 +73,16 @@ const Card = ({ title, actions, children, className }: { title?: ReactNode; acti
   </section>
 )
 
-const Field = ({ label, hint, error, children }: { label: string; hint?: string; error?: string; children: (id: string, describedBy?: string) => ReactNode }) => {
+/** Rótulo de campo com o botão "?" ao lado, fora do `<label>` (o clique não foca o campo). */
+const LabelRow = ({ help, helpNote, children }: { children: ReactNode } & HelpProps) =>
+  help ? <div className="flex items-center gap-1.5">{children}<HelpButton topic={help} note={helpNote} /></div> : <>{children}</>
+
+const Field = ({ label, hint, error, help, helpNote, children }: { label: string; hint?: string; error?: string; children: (id: string, describedBy?: string) => ReactNode } & HelpProps) => {
   const id = useId()
   const hintId = hint || error ? `${id}-hint` : undefined
   return (
     <div className="flex flex-col gap-1">
-      <label htmlFor={id} className="text-sm font-medium text-slate-700">{label}</label>
+      <LabelRow help={help} helpNote={helpNote}><label htmlFor={id} className="text-sm font-medium text-slate-700">{label}</label></LabelRow>
       {children(id, hintId)}
       {(hint || error) && <p id={hintId} className={cx('text-xs', error ? 'text-danger' : 'text-slate-500')}>{error ?? hint}</p>}
     </div>
@@ -65,25 +95,32 @@ const inputClass = 'w-full rounded-lg border border-slate-300 bg-white px-3 py-2
 // ("A form field element should have an id or name attribute") porque atrapalham o preenchimento automático.
 const Input = (props: InputHTMLAttributes<HTMLInputElement>) => {
   const fallback = useId()
-  return <input {...props} id={props.id ?? fallback} className={cx(inputClass, props.className)} />
+  const locked = useContext(LockedContext)
+  return <input {...props} id={props.id ?? fallback} disabled={props.disabled || locked} className={cx(inputClass, props.className)} />
 }
 const Textarea = (props: TextareaHTMLAttributes<HTMLTextAreaElement>) => {
   const fallback = useId()
-  return <textarea rows={3} {...props} id={props.id ?? fallback} className={cx(inputClass, props.className)} />
+  const locked = useContext(LockedContext)
+  return <textarea rows={3} {...props} id={props.id ?? fallback} disabled={props.disabled || locked} className={cx(inputClass, props.className)} />
 }
 const Select = (props: SelectHTMLAttributes<HTMLSelectElement>) => {
   const fallback = useId()
-  return <select {...props} id={props.id ?? fallback} className={cx(inputClass, props.className)} />
+  const locked = useContext(LockedContext)
+  return <select {...props} id={props.id ?? fallback} disabled={props.disabled || locked} className={cx(inputClass, props.className)} />
 }
 
-const Checkbox = ({ label, checked, onChange, disabled, hint }: { label: string; checked: boolean; onChange: (value: boolean) => void; disabled?: boolean; hint?: string }) => {
+const Checkbox = ({ label, checked, onChange, disabled, hint, help, helpNote }: { label: string; checked: boolean; onChange: (value: boolean) => void; disabled?: boolean; hint?: string } & HelpProps) => {
   const id = useId()
-  return (
-    <label htmlFor={id} className={cx('flex items-start gap-2 text-sm', disabled && 'text-slate-500')}>
-      <input id={id} type="checkbox" className="mt-0.5 size-4 accent-brand-600" checked={checked} disabled={disabled} onChange={(event) => onChange(event.target.checked)} />
+  const locked = useContext(LockedContext)
+  const off = disabled || locked
+  const box = (
+    <label htmlFor={id} className={cx('flex items-start gap-2 text-sm', off && 'text-slate-500')}>
+      <input id={id} type="checkbox" className="mt-0.5 size-4 accent-brand-600" checked={checked} disabled={off} onChange={(event) => onChange(event.target.checked)} />
       <span>{label}{hint && <span className="block text-xs text-slate-500">{hint}</span>}</span>
     </label>
   )
+  // O "?" fica fora do <label>: dentro dele, o clique marcaria a caixa e o nome do campo incluiria "Ajuda".
+  return help ? <div className="flex items-start gap-1.5">{box}<HelpButton topic={help} note={helpNote} /></div> : box
 }
 
 type Tone = 'success' | 'pending' | 'danger' | 'neutral' | 'info'
@@ -128,9 +165,9 @@ const Empty = ({ title, children }: { title: string; children?: ReactNode }) => 
   </div>
 )
 
-const Stat = ({ label, value, hint, tone }: { label: string; value: ReactNode; hint?: ReactNode; tone?: Tone }) => (
+const Stat = ({ label, value, hint, tone, help, helpNote }: { label: string; value: ReactNode; hint?: ReactNode; tone?: Tone } & HelpProps) => (
   <div className="rounded-xl bg-white p-4 shadow-sm ring-1 ring-slate-200">
-    <p className="text-sm text-slate-600">{label}</p>
+    <LabelRow help={help} helpNote={helpNote}><p className="text-sm text-slate-600">{label}</p></LabelRow>
     <p className={cx('mt-1 text-2xl font-bold tabular-nums', tone === 'pending' && 'text-pending', tone === 'danger' && 'text-danger', tone === 'success' && 'text-brand-700')}>{value}</p>
     {hint && <p className="mt-1 text-xs text-slate-500">{hint}</p>}
   </div>
@@ -167,7 +204,7 @@ const isOutside = (dialog: HTMLDialogElement, event: MouseEvent<HTMLDialogElemen
   return event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom
 }
 
-interface ModalProps {
+interface ModalProps extends HelpProps {
   title: string
   open: boolean
   onClose: () => void
@@ -179,8 +216,9 @@ interface ModalProps {
   dirty?: boolean
 }
 
-const Modal = ({ title, open, onClose, children, footer, busy, dirty }: ModalProps) => {
+const Modal = ({ title, open, onClose, children, footer, busy, dirty, help, helpNote }: ModalProps) => {
   const ref = useRef<HTMLDialogElement>(null)
+  const titleId = useId()
   // Só fecha se o clique começou e terminou no fundo: arrastar uma seleção de texto para fora não fecha.
   const pressedOutside = useRef(false)
   useEffect(() => {
@@ -198,6 +236,7 @@ const Modal = ({ title, open, onClose, children, footer, busy, dirty }: ModalPro
   return (
     <dialog
       ref={ref}
+      aria-labelledby={titleId}
       onClose={onClose}
       onCancel={(event) => { event.preventDefault(); dismiss() }}
       onMouseDown={(event) => { pressedOutside.current = onBackdrop(event) }}
@@ -208,7 +247,10 @@ const Modal = ({ title, open, onClose, children, footer, busy, dirty }: ModalPro
       className="m-auto w-[calc(100%-2rem)] max-w-xl rounded-xl p-0 shadow-xl backdrop:bg-slate-900/50"
     >
       <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3">
-        <h2 className="text-base font-semibold">{title}</h2>
+        <div className="flex min-w-0 items-center gap-1.5">
+          <h2 id={titleId} className="text-base font-semibold">{title}</h2>
+          {help && <HelpButton topic={help} note={helpNote} />}
+        </div>
         <button type="button" onClick={onClose} className="rounded p-1 text-slate-500 hover:bg-slate-100" aria-label="Fechar"><X className="size-5" /></button>
       </div>
       <div className="max-h-[70vh] overflow-y-auto px-5 py-4">{open && children}</div>
@@ -298,5 +340,5 @@ const ProgressBar = ({ value, label }: { value: number; label: string }) => (
   </div>
 )
 
-export { cx, buttonClass, Button, Card, Field, Input, Textarea, Select, Checkbox, Badge, Alert, Spinner, Empty, Stat, Tabs, Modal, ColorDot, ColorPicker, ProgressBar }
-export type { Tone, TabItem, ColorOption }
+export { cx, buttonClass, Button, Card, Field, Fieldset, Input, Textarea, Select, Checkbox, Badge, Alert, Spinner, Empty, Stat, Tabs, Modal, ColorDot, ColorPicker, ProgressBar, HelpButton, HelpProvider }
+export type { Tone, TabItem, ColorOption, HelpTopic }

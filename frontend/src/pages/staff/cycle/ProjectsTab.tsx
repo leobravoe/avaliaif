@@ -4,7 +4,8 @@ import { DEFAULT_PROJECT_CATEGORY, MAX_CATEGORY_LENGTH, parseProjects, planProje
 import { db } from '../../../config/firebase.ts'
 import { useAction } from '../../../hooks/useAsync.ts'
 import { type ProjectInput, deleteProject, importProjects, saveProject } from '../../../services/operations.ts'
-import { Alert, Badge, Button, Card, Checkbox, Empty, Field, Input, Modal, Textarea, cx } from '../../../components/ui/index.tsx'
+import { Alert, Badge, Button, Card, Checkbox, Empty, Field, HelpButton, Input, Modal, Textarea, cx } from '../../../components/ui/index.tsx'
+import { ajudaCiclo } from '../../../help/ciclo.ts'
 import type { CycleContext } from './types.ts'
 import { ReleasePanel } from './ReleasePanel.tsx'
 import { entryUrl } from '../../../routing.ts'
@@ -47,7 +48,7 @@ const QrModal = ({ url, title, onClose }: { url: string | null; title: string; o
     return () => { active = false }
   }, [url])
   return (
-    <Modal title={`QR Code — ${title}`} open={url !== null} onClose={onClose} footer={
+    <Modal title={`QR Code — ${title}`} help={ajudaCiclo.qrCode} open={url !== null} onClose={onClose} footer={
       <>
         {image && <a className="inline-flex min-h-10 items-center rounded-lg px-4 text-sm font-semibold text-brand-700 hover:bg-brand-50" href={image} download={`qrcode-${title}.png`}>Baixar PNG</a>}
         <Button onClick={() => window.print()}>Imprimir</Button>
@@ -144,7 +145,7 @@ const ImportProjectsModal = ({ context, open, onClose }: { context: CycleContext
   const leftOut = roster.filter((person) => !assigned.has(person.email))
 
   return (
-    <Modal title="Importar projetos" open={open} onClose={onClose} busy={action.busy === 'import'} dirty={text.trim() !== ''} footer={
+    <Modal title="Importar projetos" help={ajudaCiclo.importarProjetos} open={open} onClose={onClose} busy={action.busy === 'import'} dirty={text.trim() !== ''} footer={
       <>
         <Button variant="secondary" onClick={onClose}>Cancelar</Button>
         <Button busy={action.busy === 'import'} disabled={!result || result.projects.length === 0 || errors.length > 0} onClick={() => result && void action.run('import', async () => {
@@ -220,7 +221,7 @@ const ImportProjectsModal = ({ context, open, onClose }: { context: CycleContext
         )}
         {plan && plan.missing.length > 0 && (
           <div className="rounded-lg border border-red-200 bg-red-50 p-3">
-            <Checkbox label={`Excluir ${plan.missing.length} projeto(s) do ciclo que não estão na lista`} hint="Deixa o ciclo exatamente igual à planilha." checked={removeMissing} onChange={setRemoveMissing} />
+            <Checkbox label={`Excluir ${plan.missing.length} projeto(s) do ciclo que não estão na lista`} hint="Deixa o ciclo exatamente igual à planilha." help={ajudaCiclo.excluirAusentes} checked={removeMissing} onChange={setRemoveMissing} />
             <p className="mt-1 text-xs text-red-800">{plan.missing.map((project) => project.title).join(', ')}</p>
           </div>
         )}
@@ -257,7 +258,7 @@ const ProjectsTab = ({ context }: { context: CycleContext }) => {
     <div className="space-y-4">
       <ReleasePanel context={context} />
       {cycle.settings.publicVoting === true && (
-        <Card title="Votação do público geral">
+        <Card title="Votação do público geral" help={ajudaCiclo.linkPublico}>
           <p className="text-sm text-slate-600">Qualquer aluno @aluno.ifsc.edu.br com este link pode votar nos projetos{editable ? ', depois que o ciclo for aberto' : ''}. Alunos da turma que usarem o link são levados às próprias avaliações obrigatórias. Os QR Codes dos projetos também levam à votação.</p>
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <code className="max-w-full break-all rounded bg-slate-100 px-2 py-1 text-xs">{publicCycleLink(classId, cycleId)}</code>
@@ -324,7 +325,7 @@ const ProjectsTab = ({ context }: { context: CycleContext }) => {
           <div className="space-y-3">
             {action.error && <Alert tone="danger">{action.error}</Alert>}
             <Field label="Título *">{(id) => <Input id={id} value={editing.form.title} maxLength={200} onChange={(e) => setEditing({ ...editing, form: { ...editing.form, title: e.target.value } })} />}</Field>
-            <Field label="Categoria" hint={'Agrupa e compara os projetos nos resultados, como "Jogos" ou "Sistemas".'}>{(id) => (
+            <Field label="Categoria" help={ajudaCiclo.categoria} hint={'Agrupa e compara os projetos nos resultados, como "Jogos" ou "Sistemas".'}>{(id) => (
               <>
                 <Input id={id} list="categorias-ciclo" value={editing.form.category ?? ''} maxLength={MAX_CATEGORY_LENGTH} placeholder={DEFAULT_PROJECT_CATEGORY} onChange={(e) => setEditing({ ...editing, form: { ...editing.form, category: e.target.value } })} />
                 <datalist id="categorias-ciclo">{[...new Set([DEFAULT_PROJECT_CATEGORY, ...projects.map(projectCategory)])].map((category) => <option key={category} value={category} />)}</datalist>
@@ -332,7 +333,7 @@ const ProjectsTab = ({ context }: { context: CycleContext }) => {
             )}</Field>
             <div className="grid grid-cols-[2fr_1fr] gap-3">
               <Field label="Nome da equipe">{(id) => <Input id={id} value={editing.form.teamName} maxLength={120} onChange={(e) => setEditing({ ...editing, form: { ...editing.form, teamName: e.target.value } })} />}</Field>
-              <Field label="Ordem">{(id) => <Input id={id} type="number" value={editing.form.order} onChange={(e) => setEditing({ ...editing, form: { ...editing.form, order: Math.round(Number(e.target.value)) } })} />}</Field>
+              <Field label="Ordem" help={ajudaCiclo.ordem}>{(id) => <Input id={id} type="number" value={editing.form.order} onChange={(e) => setEditing({ ...editing, form: { ...editing.form, order: Math.round(Number(e.target.value)) } })} />}</Field>
             </div>
             <Field label="Descrição">{(id) => <Textarea id={id} value={editing.form.description} maxLength={5000} onChange={(e) => setEditing({ ...editing, form: { ...editing.form, description: e.target.value } })} />}</Field>
             {urlFields.map((key) => (
@@ -342,7 +343,12 @@ const ProjectsTab = ({ context }: { context: CycleContext }) => {
             ))}
             <Field label="Instruções complementares">{(id) => <Textarea id={id} value={editing.form.instructions} maxLength={5000} onChange={(e) => setEditing({ ...editing, form: { ...editing.form, instructions: e.target.value } })} />}</Field>
             <fieldset>
-              <legend className="mb-1 text-sm font-medium text-slate-700">Integrantes ({editing.form.memberEmails.length})</legend>
+              <legend className="sr-only">Integrantes ({editing.form.memberEmails.length})</legend>
+              {/* Rótulo visível fora da legenda: o "?" dentro dela entraria no nome do grupo. */}
+              <div className="mb-1 flex items-center gap-1.5">
+                <span className="text-sm font-medium text-slate-700" aria-hidden>Integrantes ({editing.form.memberEmails.length})</span>
+                <HelpButton topic={ajudaCiclo.integrantes} />
+              </div>
               <Input aria-label="Filtrar alunos" placeholder="Filtrar alunos" value={memberFilter} onChange={(e) => setMemberFilter(e.target.value)} />
               <div className="mt-2 max-h-56 space-y-1 overflow-y-auto rounded-lg border border-slate-200 p-2">
                 {activeMembers.filter((member) => !memberFilter || `${member.name} ${member.email}`.toLowerCase().includes(memberFilter.toLowerCase())).map((member) => {

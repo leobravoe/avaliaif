@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { type AudienceResult, type Criterion, type EvaluationAudience, type OverviewAudience, type PublishedOverview, type PublishedProjectResult, formatScore, pickAudience, pickOverview, projectCategory } from '@avaliaif/shared'
 import { CriteriaRadar, DistributionChart, ScoreBars } from '../charts/index.tsx'
 import { Alert, Badge, Button, Card, Field, Select, Stat } from '../ui/index.tsx'
+import { ajudaAluno } from '../../help/aluno.ts'
 import { CategoryFilter, categoriesOf, inCategory } from './CategoryFilter.tsx'
 import { useCategoryParam } from '../../utils/routes.ts'
 
@@ -49,11 +50,11 @@ const ResultView = ({ result, overview, criteria, scale, onDownloadPdf, download
       </div>
       {!stats ? <Alert tone="info">Este projeto não recebeu avaliações válidas.</Alert> : (
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-          <Stat label="Nota da avaliação entre pares" value={formatScore(stats.average)} hint={`${stats.validEvaluations} avaliações válidas`} tone="success" />
+          <Stat label="Nota da avaliação entre pares" help={ajudaAluno.notaPares} value={formatScore(stats.average)} hint={`${stats.validEvaluations} avaliações válidas`} tone="success" />
           {overview && <Stat label="Média da turma" value={formatScore(overview.classAverage)} />}
           {categoryAverage !== null && <Stat label={`Média da categoria ${category}`} value={formatScore(categoryAverage)} hint={mine?.categoryRank ? `Seu projeto: ${mine.categoryRank}º de ${sameCategory.length}` : `${sameCategory.length} projetos`} />}
-          {overview?.classAverage != null && <Stat label="Seu desempenho" value={`${stats.average - overview.classAverage >= 0 ? '+' : ''}${formatScore(stats.average - overview.classAverage)}`} hint="Em relação à média" />}
-          {result.academic?.finalScore != null && <Stat label="Nota acadêmica" value={formatScore(result.academic.finalScore)} hint={`Pares ${Math.round(result.academic.peerWeight * 100)}% · servidor ${Math.round((1 - result.academic.peerWeight) * 100)}%`} />}
+          {overview?.classAverage != null && <Stat label="Seu desempenho" help={ajudaAluno.comparacaoTurma} value={`${stats.average - overview.classAverage >= 0 ? '+' : ''}${formatScore(stats.average - overview.classAverage)}`} hint="Em relação à média" />}
+          {result.academic?.finalScore != null && <Stat label="Nota acadêmica" help={ajudaAluno.notaAcademicaAluno} value={formatScore(result.academic.finalScore)} hint={`Pares ${Math.round(result.academic.peerWeight * 100)}% · servidor ${Math.round((1 - result.academic.peerWeight) * 100)}%`} />}
         </div>
       )}
       {stats && (

@@ -48,6 +48,8 @@ import { phaseTone, toLocalInput, fromLocalInput, formatDateTime } from '../../u
 import { deadlineQuotaHint } from '../../services/quota.ts'
 import { CLASS_TABS, classPath, useRouteTab } from '../../utils/routes.ts'
 import { HelpVideo } from '../../components/ui/HelpVideo.tsx'
+import { ajudaCiclo } from '../../help/ciclo.ts'
+import { ajudaTurma } from '../../help/turma.ts'
 
 const inDays = (days: number) => new Date(Date.now() + days * 86_400_000)
 
@@ -99,7 +101,7 @@ const MembersTab = ({ classId }: { classId: string }) => {
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_1.2fr]">
       <div className="space-y-6">
-        <Card title="Importar do SIGAA">
+        <Card title="Importar do SIGAA" help={ajudaTurma.importarSigaa}>
           <p className="-mt-2 mb-3 text-sm text-slate-600">Traz nome, matrícula e e-mail institucional de todos os alunos da turma a partir da lista de participantes do SIGAA.</p>
           <ol className="mb-3 list-decimal space-y-1 pl-5 text-sm">
             <li>Entre no <a className="font-semibold text-brand-700 underline" href="https://sigaa.ifsc.edu.br/" target="_blank" rel="noreferrer">SIGAA</a> e abra a turma virtual da disciplina.</li>
@@ -139,7 +141,7 @@ const MembersTab = ({ classId }: { classId: string }) => {
             <Button type="submit" busy={action.busy === 'import'} disabled={!isStudentEmail(singleEmail)}>Incluir</Button>
           </form>
         </Card>
-        <Card title="Colar lista ou importar CSV">
+        <Card title="Colar lista ou importar CSV" help={ajudaTurma.colarLista}>
           <p className="mb-3 text-sm text-slate-600">Um e-mail por linha, ou CSV com cabeçalho contendo <code>email</code> e, opcionalmente, <code>nome</code> e <code>matricula</code>. Reimportar a lista corrigida atualiza nomes e matrículas, inclui quem falta e, se marcado, remove quem saiu — sem criar duplicatas.</p>
           <Field label="Lista">{(id) => <Textarea id={id} rows={6} value={text} onChange={(e) => (looksLikeSigaa(e.target.value) ? pasteSigaa(e.target.value) : setText(e.target.value))} placeholder={'Um e-mail institucional por linha:\nana.souza@aluno.ifsc.edu.br\nbruno.lima@aluno.ifsc.edu.br\n\nou um CSV com cabeçalho:\nemail,nome,matricula\nana.souza@aluno.ifsc.edu.br,Ana Souza,2026001'} />}</Field>
           <label className="mt-3 inline-flex cursor-pointer items-center gap-2 text-sm font-semibold text-brand-700">
@@ -184,7 +186,7 @@ const MembersTab = ({ classId }: { classId: string }) => {
             </div>
             {plan && plan.missing.length > 0 && (
               <div className="mt-3 rounded-lg border border-red-200 bg-red-50 p-3">
-                <Checkbox label={`Remover da turma ${plan.missing.length} aluno(s) que não estão na lista`} hint="O registro é mantido e pode ser reativado. Ciclos já abertos não mudam." checked={removeMissing} onChange={setRemoveMissing} />
+                <Checkbox label={`Remover da turma ${plan.missing.length} aluno(s) que não estão na lista`} hint="O registro é mantido e pode ser reativado. Ciclos já abertos não mudam." help={ajudaTurma.removerAusentes} checked={removeMissing} onChange={setRemoveMissing} />
                 <p className="mt-1 text-xs text-red-800">{plan.missing.map((member) => member.name || member.email).join(', ')}</p>
               </div>
             )}
@@ -201,7 +203,7 @@ const MembersTab = ({ classId }: { classId: string }) => {
           </Alert>
         )}
       </div>
-      <Card title={`Alunos (${(members.data ?? []).filter((m) => m.status === 'active').length} ativos)`}>
+      <Card title={`Alunos (${(members.data ?? []).filter((m) => m.status === 'active').length} ativos)`} help={ajudaTurma.alunosTurma}>
         <p className="mb-3 text-xs text-slate-500">Alterações aqui não modificam ciclos já abertos: cada ciclo guarda o próprio retrato de participantes.</p>
         <div className="mb-3"><Input aria-label="Filtrar alunos" placeholder="Filtrar por nome, e-mail ou matrícula" value={filter} onChange={(e) => setFilter(e.target.value)} /></div>
         {members.loading ? <Spinner /> : shown.length === 0 ? <Empty title="Nenhum aluno cadastrado" /> : (
@@ -270,7 +272,7 @@ const CyclesTab = ({ classId, classActive }: { classId: string; classActive: boo
           })}
         </ul>
       )}
-      <Modal title="Novo ciclo de avaliação" open={creating} onClose={() => setCreating(false)} busy={action.busy === 'create'} dirty={form.title.trim() !== ''} footer={
+      <Modal title="Novo ciclo de avaliação" help={ajudaCiclo.cicloVisaoGeral} open={creating} onClose={() => setCreating(false)} busy={action.busy === 'create'} dirty={form.title.trim() !== ''} footer={
         <Button busy={action.busy === 'create'} disabled={!form.title.trim()} onClick={() => void action.run('create', async () => {
           const template = (templates.data ?? []).find((item) => item.id === form.templateId)
           const id = await createCycle(db, classId, {
@@ -288,7 +290,7 @@ const CyclesTab = ({ classId, classActive }: { classId: string; classActive: boo
         <div className="space-y-3">
           {action.error && <Alert tone="danger">{action.error}</Alert>}
           <Field label="Título *">{(id) => <Input id={id} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="Apresentação dos projetos finais" />}</Field>
-          <Field label="Modelo de critérios" hint="Os critérios padrão seguem a proposta: criatividade, qualidade técnica, usabilidade, apresentação e relevância.">
+          <Field label="Modelo de critérios" help={ajudaCiclo.modeloCriterios} hint="Os critérios padrão seguem a proposta: criatividade, qualidade técnica, usabilidade, apresentação e relevância.">
             {(id, d) => (
               <Select id={id} aria-describedby={d} value={form.templateId} onChange={(e) => setForm({ ...form, templateId: e.target.value })}>
                 <option value="">Critérios padrão</option>
@@ -297,12 +299,12 @@ const CyclesTab = ({ classId, classActive }: { classId: string; classActive: boo
             )}
           </Field>
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Abertura">{(id) => <Input id={id} type="datetime-local" value={form.startAt} onChange={(e) => setForm({ ...form, startAt: e.target.value })} />}</Field>
-            <Field label="Encerramento" hint={deadlineQuotaHint(form.endAt)}>{(id, d) => <Input id={id} aria-describedby={d} type="datetime-local" value={form.endAt} onChange={(e) => setForm({ ...form, endAt: e.target.value })} />}</Field>
+            <Field label="Abertura" help={ajudaCiclo.abertura}>{(id) => <Input id={id} type="datetime-local" value={form.startAt} onChange={(e) => setForm({ ...form, startAt: e.target.value })} />}</Field>
+            <Field label="Encerramento" help={ajudaCiclo.prazo} hint={deadlineQuotaHint(form.endAt)}>{(id, d) => <Input id={id} aria-describedby={d} type="datetime-local" value={form.endAt} onChange={(e) => setForm({ ...form, endAt: e.target.value })} />}</Field>
           </div>
         </div>
       </Modal>
-      <Modal title="Duplicar ciclo" open={duplicating !== null} onClose={() => setDuplicating(null)} busy={action.busy === 'dup'} footer={
+      <Modal title="Duplicar ciclo" help={ajudaTurma.duplicarCiclo} open={duplicating !== null} onClose={() => setDuplicating(null)} busy={action.busy === 'dup'} footer={
         <Button busy={action.busy === 'dup'} disabled={!dup.title.trim()} onClick={() => void action.run('dup', async () => {
           const id = await duplicateCycle(db, classId, duplicating!, { classId: dup.targetClassId, title: dup.title.trim(), startAt: new Date(), endAt: inDays(7), copyProjects: dup.copyProjects })
           navigate(`/servidor/turmas/${dup.targetClassId}/ciclos/${id}`)
@@ -329,7 +331,7 @@ const ListingCard = ({ classId, active, onChange }: { classId: string; active: b
   const listed = useAsync(() => isClassListed(db, classId), [classId])
   const action = useAction()
   return (
-    <Card title="Pedidos de inclusão">
+    <Card title="Pedidos de inclusão" help={ajudaTurma.pedidosInclusao}>
       <p className="mb-3 text-sm text-slate-600">
         Visível, a turma aparece em "Encontrar turmas" para qualquer aluno @aluno.ifsc.edu.br, com nome, disciplina, curso, câmpus, período e o e-mail do responsável. Os alunos pedem para entrar e você aceita ou recusa na aba Pedidos. A lista de alunos continua visível só para os servidores da turma.
       </p>
@@ -372,7 +374,7 @@ const EditorsCard = ({ classId, ownerEmail, editors, isOwner, onChange }: { clas
   }, success)
 
   return (
-    <Card title="Servidores com acesso">
+    <Card title="Servidores com acesso" help={ajudaTurma.servidoresAcesso}>
       <p className="mb-3 text-sm text-slate-600">
         Co-servidores gerenciam alunos, ciclos, projetos, apuração e publicação desta turma como o responsável. Somente o responsável altera esta lista e arquiva a turma.
       </p>
@@ -454,7 +456,7 @@ const ClassPage = () => {
         {tab === 'requests' && <JoinRequestsTab classId={classId} onChange={() => void pendingRequests.reload()} />}
         {tab === 'settings' && (
           <div className="grid gap-6 lg:grid-cols-[2fr_1fr]">
-            <Card title="Editar turma">
+            <Card title="Editar turma" help={ajudaTurma.turma}>
               {action.error && <div className="mb-3"><Alert tone="danger">{action.error}</Alert></div>}
               {action.notice && <div className="mb-3"><Alert tone="success">{action.notice}</Alert></div>}
               <ClassForm initial={data} submitLabel="Salvar" busy={action.busy === 'save'} onSubmit={(input) => void action.run('save', async () => {
@@ -463,14 +465,14 @@ const ClassPage = () => {
               }, 'Turma atualizada.')} />
             </Card>
             <div className="space-y-6">
-              <Card title="Duplicar">
+              <Card title="Duplicar" help={ajudaTurma.duplicarTurma}>
                 <p className="mb-3 text-sm text-slate-600">Cria outra turma com a mesma estrutura, opcionalmente com os alunos ativos.</p>
                 <Button variant="secondary" onClick={() => { setDupForm({ name: `${data.name} (cópia)`, copyMembers: true }); setDupOpen(true) }}>Duplicar turma</Button>
               </Card>
               <ListingCard key={data.status} classId={classId} active={data.status === 'active'} onChange={() => void pendingRequests.reload()} />
               <EditorsCard classId={classId} ownerEmail={data.ownerEmail} editors={data.editorEmails ?? []} isOwner={data.ownerUid === actor.uid} onChange={turma.reload} />
               {data.ownerUid === actor.uid && (
-                <Card title="Arquivar">
+                <Card title="Arquivar" help={ajudaTurma.arquivarTurma}>
                   <p className="mb-3 text-sm text-slate-600">Turmas arquivadas não aceitam novos ciclos nem avaliações e deixam de aparecer para os alunos pedirem inclusão. Resultados publicados continuam disponíveis.</p>
                   <Button variant={data.status === 'active' ? 'danger' : 'secondary'} busy={action.busy === 'archive'} onClick={() => void action.run('archive', async () => {
                     await updateClass(db, classId, { ...data, status: data.status === 'active' ? 'archived' : 'active' })
@@ -482,7 +484,7 @@ const ClassPage = () => {
           </div>
         )}
       </div>
-      <Modal title="Duplicar turma" open={dupOpen} onClose={() => setDupOpen(false)} busy={action.busy === 'dup'} footer={
+      <Modal title="Duplicar turma" help={ajudaTurma.duplicarTurma} open={dupOpen} onClose={() => setDupOpen(false)} busy={action.busy === 'dup'} footer={
         <Button busy={action.busy === 'dup'} disabled={!dupForm.name.trim()} onClick={() => void action.run('dup', async () => {
           const id = await duplicateClass(db, actor, classId, { name: dupForm.name.trim(), copyMembers: dupForm.copyMembers })
           setDupOpen(false)

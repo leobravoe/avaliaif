@@ -9,6 +9,9 @@
  * - issues do Chrome (protocolo DevTools, domínio Audits: o mesmo do painel Issues);
  * - erros e avisos do console, exceções da página e respostas HTTP 4xx/5xx;
  * - campos `input`/`select`/`textarea` sem `id` nem `name`.
+ * Os botões "?" da ajuda ficam fora da varredura geral (são dezenas por página): abre-se um por
+ * página e, como servidor, a ajuda dentro do modal "Novo ciclo", conferindo que o Esc fecha só a
+ * ajuda e que o modal preenchido continua aberto (DECISIONS, 06/12/2026).
  * Sai com código 1 se encontrar qualquer item.
  */
 import { chromium } from 'playwright-core'
@@ -20,7 +23,7 @@ const BASE_PATH = new URL(BASE).pathname.replace(/\/$/, '')
 const ACCOUNTS = ['prof@ifsc.edu.br', 'aluno01@aluno.ifsc.edu.br', 'fora01@aluno.ifsc.edu.br']
 const MAX_PAGES = Number(process.env.AUDIT_MAX_PAGES ?? 40)
 // Botões que gravam ou saem: ficam de fora para a varredura não mudar os dados nem a sessão.
-const SKIP = /sair|excluir|remover|apagar|arquivar|publicar|encerrar|abrir|revogar|deixar|enviar|salvar|confirmar|importar|dispensar|imprimir|baixar|exportar|duplicar|criar|registrar|reabrir|voltar a editar|limpar|cobrar|sortear|liberar|bloquear|aceitar|recusar|cancelar pedido/i
+const SKIP = /^ajuda:|sair|excluir|remover|apagar|arquivar|publicar|encerrar|abrir|revogar|deixar|enviar|salvar|confirmar|importar|dispensar|imprimir|baixar|exportar|duplicar|criar|registrar|reabrir|voltar a editar|limpar|cobrar|sortear|liberar|bloquear|aceitar|recusar|cancelar pedido/i
 // Mensagens do ambiente de desenvolvimento, que não existem no site publicado.
 const DEV_NOISE = /\[vite\]|React DevTools|Download the React DevTools/
 
@@ -36,6 +39,54 @@ const checkFields = async (page, where) => {
       .filter((el) => !el.id && !el.getAttribute('name')).map((el) => el.outerHTML.slice(0, 160))).catch(() => [])
     for (const html of bad) add('campo sem id/name', html, where)
   }
+}
+
+/** Abre o primeiro "?" visível da página e fecha com Esc; registra se o diálogo não abrir ou não fechar. */
+const checkHelp = async (page, where) => {
+  const button = page.getByRole('button', { name: /^Ajuda:/ }).filter({ visible: true }).first()
+  if (!(await button.count())) return
+  const title = (await button.getAttribute('aria-label')).replace(/^Ajuda: /, '')
+  await button.click({ timeout: 1500 })
+  const dialog = page.getByRole('dialog', { name: title, exact: true })
+  try {
+    await dialog.waitFor({ state: 'visible', timeout: 2000 })
+  } catch {
+    add('ajuda', `o diálogo "${title}" não abriu`, where)
+    return
+  }
+  await checkFields(page, where)
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({ state: 'hidden', timeout: 2000 }).catch(() => add('ajuda', `o Esc não fechou "${title}"`, where))
+}
+
+/**
+ * Ajuda dentro de um modal com conteúdo: no React, o `close` de um diálogo filho chegaria ao modal
+ * de baixo, e o Chrome só deixa cancelar o Esc uma vez por ativação do usuário.
+ */
+const checkNestedHelp = async (page, dialogs) => {
+  const where = 'ajuda dentro de "Novo ciclo"'
+  await page.goto(`${BASE}/servidor`, { waitUntil: 'domcontentloaded' })
+  const turma = page.locator('a[href*="/servidor/turmas/"]').first()
+  await turma.click({ timeout: 5000 })
+  await page.getByRole('button', { name: 'Novo ciclo' }).click({ timeout: 5000 })
+  const modal = page.getByRole('dialog', { name: 'Novo ciclo de avaliação' })
+  await modal.waitFor({ state: 'visible', timeout: 3000 })
+  const titleField = modal.getByLabel('Título *')
+  await titleField.fill('Ciclo da auditoria do console')
+  await modal.getByRole('button', { name: /^Ajuda: Abertura$/ }).click()
+  const help = page.getByRole('dialog', { name: 'Abertura', exact: true })
+  await help.waitFor({ state: 'visible', timeout: 2000 }).catch(() => add('ajuda', 'a ajuda não abriu sobre o modal', where))
+  await page.keyboard.press('Escape')
+  await help.waitFor({ state: 'hidden', timeout: 2000 }).catch(() => add('ajuda', 'o Esc não fechou a ajuda', where))
+  if (!(await modal.isVisible())) add('ajuda', 'fechar a ajuda fechou também o "Novo ciclo"', where)
+  else if ((await titleField.inputValue()) !== 'Ciclo da auditoria do console') add('ajuda', 'o título digitado se perdeu', where)
+  // Segundo Esc, agora no modal preenchido: deve pedir confirmação (recusada pelo ouvinte de diálogos).
+  const before = dialogs.count
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(300)
+  if (dialogs.count === before) add('ajuda', 'o Esc no modal preenchido, depois da ajuda, não pediu confirmação', where)
+  if (!(await modal.isVisible())) add('ajuda', 'o Esc depois da ajuda fechou o "Novo ciclo" sem confirmação', where)
+  await modal.getByRole('button', { name: 'Fechar' }).click().catch(() => {})
 }
 
 const audit = async (browser, email) => {
@@ -57,7 +108,8 @@ const audit = async (browser, email) => {
   })
   page.on('pageerror', (error) => add('exceção', error.message.slice(0, 200), `${email} ${where}`))
   page.on('response', (response) => { if (response.status() >= 400) add(`HTTP ${response.status()}`, response.url().split('?')[0], `${email} ${where}`) })
-  page.on('dialog', (dialog) => dialog.dismiss())
+  const dialogs = { count: 0 }
+  page.on('dialog', (dialog) => { dialogs.count++; void dialog.dismiss() })
   // O próprio app pode redirecionar durante o carregamento (ex.: sem permissão), o que cancela o goto.
   const visit = async (url) => { try { await page.goto(url, { waitUntil: 'domcontentloaded' }) } catch { /* redirecionado */ } }
 
@@ -78,6 +130,8 @@ const audit = async (browser, email) => {
     await visit(ORIGIN + path)
     await page.waitForTimeout(1500)
     await checkFields(page, `${email} ${path}`)
+    where = `${path} ajuda`
+    await checkHelp(page, `${email} ${where}`).catch(() => { /* botão que sumiu com a navegação */ })
     for (const href of await page.$$eval('a[href^="/"]', (links) => links.map((link) => new URL(link.href).pathname))) {
       if (!/\.[a-z0-9]+$/i.test(href)) enqueue(href)
     }
@@ -109,6 +163,10 @@ const audit = async (browser, email) => {
         if (now !== path) { enqueue(now); await visit(ORIGIN + path); await page.waitForTimeout(1200) }
       } catch { /* botão que sumiu ao reabrir a página */ }
     }
+  }
+  if (email.endsWith('@ifsc.edu.br') && !email.includes('@aluno.')) {
+    where = 'ajuda dentro de "Novo ciclo"'
+    await checkNestedHelp(page, dialogs).catch((error) => add('ajuda', `roteiro interrompido: ${error.message.split('\n')[0]}`, `${email} ${where}`))
   }
   await page.close()
   return seen.size

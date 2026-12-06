@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
-import { cx } from './index.tsx'
+import { cx } from './cx.ts'
+import type { HelpVideoId } from '../../help/types.ts'
 
 /**
  * Vídeos de ajuda gerados por scripts/videos (docs/VIDEOS.md). Cada vídeo tem uma versão para o
@@ -7,8 +8,6 @@ import { cx } from './index.tsx'
  */
 const files = import.meta.glob<string>('../../assets/videos/*.mp4', { eager: true, query: '?url', import: 'default' })
 const source = (id: string, device: 'computador' | 'celular') => files[`../../assets/videos/${id}-${device}.mp4`]
-
-type HelpVideoId = 'criar-turma' | 'sigaa-participantes' | 'projetos-planilha' | 'aluno-avaliar' | 'aluno-resultados'
 
 /** Mesma largura do breakpoint `sm` do Tailwind: abaixo dela, a interface está no tamanho de celular. */
 const PHONE_QUERY = '(max-width: 639.98px)'

@@ -6,6 +6,7 @@ import { useAction, useAsync } from '../../../hooks/useAsync.ts'
 import { loadPublishedResults } from '../../../services/operations.ts'
 import { staffCycleReads } from '../../../services/cachedReads.ts'
 import { Alert, Button, Card, Field, Select, Spinner } from '../../../components/ui/index.tsx'
+import { ajudaCiclo } from '../../../help/ciclo.ts'
 import { type Table, exportCsv, exportPdf, exportXlsx } from '../../../utils/exporters.ts'
 import { formatDateTime } from '../../../utils/format.ts'
 import { projectReportSections } from '../../../utils/projectReport.ts'
@@ -156,7 +157,7 @@ const ReportsTab = ({ context }: { context: CycleContext }) => {
     <div className="space-y-6">
       {action.error && <Alert tone="danger">{action.error}</Alert>}
       <Alert tone="info">Arquivos gerados no seu navegador a partir dos mesmos dados desta tela. Os relatórios do servidor contêm dados pessoais e respostas individuais: armazene-os com cuidado (LGPD).</Alert>
-      <Card title="Relatórios da turma">
+      <Card title="Relatórios da turma" help={ajudaCiclo.relatoriosTurma}>
         <ul className="divide-y divide-slate-100">
           {row('Notas consolidadas dos projetos', [xlsx(consolidated), csv(consolidated), tablePdf(consolidated)])}
           {row('Notas por critério', [xlsx(byCriterion), csv(byCriterion)])}
@@ -168,7 +169,7 @@ const ReportsTab = ({ context }: { context: CycleContext }) => {
           {row('Relatório geral do ciclo', [{ label: 'PDF', run: generalPdf }, xlsx(consolidated, byCriterion, participation, waiversTable, history)])}
         </ul>
       </Card>
-      <Card title="Relatório individual do projeto (PDF)">
+      <Card title="Relatório individual do projeto (PDF)" help={ajudaCiclo.relatorioProjeto}>
         <div className="flex flex-wrap items-end gap-3">
           <Field label="Projeto">{(id) => (
             <Select id={id} value={projectId} onChange={(e) => setProjectId(e.target.value)}>
