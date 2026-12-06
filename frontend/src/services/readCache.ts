@@ -4,7 +4,8 @@
  *
  * - Some ao recarregar a página (F5) e ao sair da conta; nada vai para o armazenamento do navegador.
  * - `useAsync().reload()` e toda ação concluída com `useAction` esvaziam o cache: depois de gravar
- *   ou de pedir "Atualizar", a tela volta a ler do servidor.
+ *   ou de pedir "Atualizar", a tela volta a ler do servidor. Uma ação que sabe o que mudou passa
+ *   `invalidate` e descarta só essas chaves (o envio de uma avaliação não muda turma nem projetos).
  * - Não guarda falhas: uma leitura recusada é refeita na próxima vez.
  *
  * Não use para dados que precisam estar em dia a cada visita (estado do ciclo, contadores, avaliações
@@ -37,4 +38,11 @@ const cachedRead = <T>(key: string, ttlMs: number, load: () => Promise<T>): Prom
 /** Esvazia o cache inteiro (depois de gravar, de "Atualizar" ou ao trocar de conta). */
 const clearReadCache = () => entries.clear()
 
-export { cachedRead, clearReadCache, MINUTE }
+/** Descarta só as chaves que começam por um dos prefixos. */
+const invalidateReads = (prefixes: string[]) => {
+  for (const key of [...entries.keys()]) {
+    if (prefixes.some((prefix) => key.startsWith(prefix))) entries.delete(key)
+  }
+}
+
+export { cachedRead, clearReadCache, invalidateReads, MINUTE }

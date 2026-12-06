@@ -10,7 +10,7 @@ import {
   PROFILE_WRITE_INTERVAL_MINUTES,
 } from '@avaliaif/shared'
 import { nextQuotaReset } from '../../frontend/src/services/quota.ts'
-import { cachedRead, clearReadCache } from '../../frontend/src/services/readCache.ts'
+import { cachedRead, clearReadCache, invalidateReads } from '../../frontend/src/services/readCache.ts'
 
 const rules = readFileSync(fileURLToPath(new URL('../../firestore.rules', import.meta.url)), 'utf8')
 
@@ -68,5 +68,20 @@ describe('cache de leituras', () => {
     await expect(cachedRead('instavel', 60_000, flaky)).rejects.toThrow('sem rede')
     fail = false
     expect(await cachedRead('instavel', 60_000, flaky)).toBe('ok')
+  })
+
+  it('descarta só as chaves dos prefixos pedidos', async () => {
+    clearReadCache()
+    let calls = 0
+    const load = async () => ++calls
+    await cachedRead('turma/c1', 60_000, load)
+    await cachedRead('publico/c1/k1/a@x', 60_000, load)
+    await cachedRead('publico/c2/k1/a@x', 60_000, load)
+    invalidateReads([])
+    expect(await cachedRead('turma/c1', 60_000, load)).toBe(1)
+    invalidateReads(['publico/c1/'])
+    expect(await cachedRead('publico/c1/k1/a@x', 60_000, load)).toBe(4)
+    expect(await cachedRead('publico/c2/k1/a@x', 60_000, load)).toBe(3)
+    expect(await cachedRead('turma/c1', 60_000, load)).toBe(1)
   })
 })

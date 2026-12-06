@@ -1,12 +1,14 @@
 import { type DependencyList, useCallback, useEffect, useState } from 'react'
 import { clearQuotaExhausted, isQuotaError, quotaMessage, reportQuotaExhausted } from '../services/quota.ts'
-import { clearReadCache } from '../services/readCache.ts'
+import { clearReadCache, invalidateReads } from '../services/readCache.ts'
 
 interface AsyncState<T> {
   data: T | undefined
   error: string | null
   loading: boolean
   reload: () => Promise<void>
+  /** Lê de novo mantendo o cache (dados guardados continuam valendo; o resto vem do servidor). */
+  refresh: () => Promise<void>
 }
 
 const messageOf = (cause: unknown): string => {
@@ -49,7 +51,7 @@ const useAsync = <T,>(load: () => Promise<T>, deps: DependencyList): AsyncState<
     clearReadCache()
     await fetchData()
   }, [fetchData])
-  return { data, error, loading, reload }
+  return { data, error, loading, reload, refresh: fetchData }
 }
 
 /** Executa uma ação com estado de ocupado e mensagem de erro legível. */
@@ -57,7 +59,11 @@ const useAction = () => {
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
-  const run = useCallback(async (key: string, action: () => Promise<unknown>, success?: string) => {
+  /**
+   * `options.invalidate`: prefixos do cache de leituras afetados pela ação. Sem ele, o cache inteiro é
+   * esvaziado; com uma lista (mesmo vazia), só essas chaves.
+   */
+  const run = useCallback(async (key: string, action: () => Promise<unknown>, success?: string, options: { invalidate?: string[] } = {}) => {
     setBusy(key)
     setError(null)
     setNotice(null)
@@ -70,8 +76,9 @@ const useAction = () => {
       setError(messageOf(cause))
       return false
     } finally {
-      // Depois de qualquer tentativa de gravar, as telas voltam a ler do servidor.
-      clearReadCache()
+      // Depois de qualquer tentativa de gravar, as telas voltam a ler do servidor o que pode ter mudado.
+      if (options.invalidate) invalidateReads(options.invalidate)
+      else clearReadCache()
       setBusy(null)
     }
   }, [])

@@ -417,6 +417,17 @@ Bateria: `test:unit` 68, typecheck, build e `auditar:console` sem achados.
 
 Próxima pendência: na próxima publicação, dar F5 numa página profunda logo depois do deploy e conferir o console sem 404.
 
+## Menos releituras no envio (06/12/2026)
+
+| Entrega | Verificação |
+| --- | --- |
+| O envio não relê o formulário antes de voltar ao painel; o rascunho relê mantendo o cache (`useAsync().refresh`) | Log de depuração do SDK no navegador (aluno14, emuladores): abrir o formulário vindo do painel, 5 leituras; salvar a edição e voltar ao painel, 8 (3 da operação, 5 do painel). Envio completo: 13 leituras, contra 51 sem cache e 40 com o cache do #36 |
+| `useAction().run(..., { invalidate })` e `invalidateReads(prefixos)`: a ação diz o que mudou e só essas chaves saem do cache. A avaliação da turma passa `[]`; o voto do público geral, a chave da votação do ciclo. Sem a opção, continua esvaziando tudo | `quota.test.ts` (descarte por prefixo); no navegador, o voto aparece na lista logo depois do envio ("1 de 5", "Avaliado") e o painel do aluno mostra a avaliação atualizada |
+
+Bateria: `test:unit` 69, typecheck, build e `auditar:console` sem achados.
+
+Próxima pendência: separar a liberação por projeto num documento próprio, para que os envios da turma não gerem uma leitura por aluno com a tela aberta.
+
 ## Etapa 11 — implantação
 
 | Item | Situação |

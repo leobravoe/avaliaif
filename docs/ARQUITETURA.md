@@ -98,9 +98,20 @@ Proteção da cota ([DECISIONS](DECISIONS.md), 06/12/2026):
 | Gravações por voto do público geral (`revision`) | 20 |
 | Pedidos de inclusão por aluno e turma (`asks`) | 10 |
 | Regravação do perfil | a cada 10 min nas regras; 60 min no navegador |
-| Cache de leituras na aba (`services/readCache.ts`) | turma e projetos 10 min, atribuições 5 min, votação pública 2 min; esvaziado por qualquer ação, "Atualizar", F5 e saída |
+| Cache de leituras na aba (`services/readCache.ts`) | turma e projetos 10 min, atribuições 5 min, votação pública 2 min; esvaziado por "Atualizar", F5, saída e por ações que não dizem o que mudaram; o envio de uma avaliação descarta só o que muda |
 
-Com o cache, ir do painel do aluno ao formulário e voltar relê só o ciclo e as próprias avaliações: 5 documentos na turma fictícia de 30 (4 avaliações por aluno), em vez de 16. Os números das regras são repetidos em `shared/src/constants.ts` e conferidos pelo teste `quota.test.ts`.
+Leituras medidas no navegador (log de depuração do SDK, turma fictícia de 30, aluno com 4 avaliações):
+
+| Passo | Sem cache | Com cache e descarte seletivo |
+| --- | --- | --- |
+| Primeira abertura do painel | 16 | 16 |
+| Abrir o formulário vindo do painel | 16 | 5 |
+| Salvar ou enviar (a própria operação lê atribuição, ciclo e avaliação anterior) | 3 | 3 |
+| Releitura do formulário depois de enviar | 16 | não há (a tela sai para o painel) |
+| Painel depois do envio | 16 | 5 |
+| **Envio, do painel ao painel** | **51** | **13** |
+
+Ciclo e avaliações do aluno nunca ficam no cache; turma, projetos e atribuições não mudam com o envio, então o envio da turma não descarta nada (`invalidate: []`). O voto do público geral descarta só a chave da votação daquele ciclo. Os números das regras são repetidos em `shared/src/constants.ts` e conferidos pelo teste `quota.test.ts`.
 
 ## Hospedagem
 

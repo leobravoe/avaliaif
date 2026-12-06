@@ -6,8 +6,10 @@ import { MINUTE, cachedRead } from './readCache.ts'
  * Dados da votação do público geral com cache curto na aba: ir da lista ao formulário e voltar não
  * relê os projetos. Votar esvazia o cache; a liberação por projeto chega pelo ciclo acompanhado ao vivo.
  */
+const publicCycleKey = (actor: Actor, classId: string, cycleId: string) => `publico/${classId}/${cycleId}/${actor.email}`
+
 const loadPublicCycleCached = (actor: Actor, classId: string, cycleId: string) =>
-  cachedRead(`publico/${classId}/${cycleId}/${actor.email}`, 2 * MINUTE, () => loadPublicCycle(db, actor, classId, cycleId))
+  cachedRead(publicCycleKey(actor, classId, cycleId), 2 * MINUTE, () => loadPublicCycle(db, actor, classId, cycleId))
 
 /**
  * Turmas e modelos do servidor: usados em listas e seletores (nova turma, duplicar ciclo, modelo do
@@ -18,4 +20,4 @@ const listOwnClassesCached = (actor: Actor) => cachedRead(`servidor/turmas/${act
 
 const listTemplatesCached = (actor: Actor) => cachedRead(`servidor/modelos/${actor.uid}`, 10 * MINUTE, () => listTemplates(db, actor))
 
-export { loadPublicCycleCached, listOwnClassesCached, listTemplatesCached }
+export { publicCycleKey, loadPublicCycleCached, listOwnClassesCached, listTemplatesCached }
