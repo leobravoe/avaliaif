@@ -1807,8 +1807,12 @@ const listCycleCertificates = async (db: Firestore, classId: string, cycleId: st
 }
 
 /** Certificados do próprio aluno no ciclo (de qualquer emissão; a validade vem da emissão e do certificado). */
-const listMyCertificates = async (db: Firestore, actor: Actor, classId: string, cycleId: string): Promise<CertificateEntry[]> => {
-  const snapshot = await getDocs(query(cycleCollection(db, classId, cycleId, 'certificateHolders'), where('email', '==', normalizeEmail(actor.email))))
+const listMyCertificates = (db: Firestore, actor: Actor, classId: string, cycleId: string): Promise<CertificateEntry[]> =>
+  listStudentCertificates(db, classId, cycleId, actor.email)
+
+/** Certificados de um aluno no ciclo: o próprio aluno lê os seus; o servidor da turma lê os de qualquer aluno (Visão do aluno). */
+const listStudentCertificates = async (db: Firestore, classId: string, cycleId: string, email: string): Promise<CertificateEntry[]> => {
+  const snapshot = await getDocs(query(cycleCollection(db, classId, cycleId, 'certificateHolders'), where('email', '==', normalizeEmail(email))))
   const holders = snapshot.docs.map((item) => item.data() as CertificateHolderDoc<Timestamp>)
   const issues = new Map<string, WithId<CertificateIssueDoc<Timestamp>> | null>()
   for (const issueId of new Set(holders.map((holder) => holder.issueId))) issues.set(issueId, await getIssue(db, issueId))
@@ -1937,6 +1941,7 @@ export {
   revokeCertificate,
   listCycleCertificates,
   listMyCertificates,
+  listStudentCertificates,
   isCertificateValid,
   getCertificateForValidation,
 }

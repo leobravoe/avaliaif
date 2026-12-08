@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { previewCertificateViews } from '../../frontend/src/certificates/view.ts'
 import {
   CERTIFICATE_CODE_ALPHABET,
   DEFAULT_SETTINGS,
@@ -142,5 +143,32 @@ describe('texto do certificado', () => {
     expect(campusLabel('campus Gaspar')).toBe('Câmpus Gaspar')
     expect(campusLabel('')).toBe('')
     expect(signatureLine({ name: 'Ana Souza', role: 'Professora', signedAt: day })).toBe('Assinado eletronicamente por Ana Souza, Professora, em 07/12/2026, às 20h30.')
+  })
+})
+
+describe('prévia na Visão do aluno', () => {
+  const result = (projectId: string, rank: number, emails: string[]) => ({
+    projectId, projectTitle: `Projeto ${projectId}`, teamName: `Equipe ${projectId}`, category: 'Sistemas', audienceEmails: emails, rank, categoryRank: rank,
+  })
+  const input = {
+    results: [result('p1', 1, ['a@aluno.ifsc.edu.br']), result('p2', 4, ['b@aluno.ifsc.edu.br'])],
+    members: [{ email: 'a@aluno.ifsc.edu.br', name: 'Aluno A' }, { email: 'b@aluno.ifsc.edu.br', name: 'Aluno B' }],
+    settings: { enabled: true, scope: 'overall' as const, topN: 3 },
+    version: 1,
+    cycle: { title: 'Mostra', startAt: new Date(2026, 11, 1), endAt: new Date(2026, 11, 7) },
+    turma: { name: 'INF', subject: 'Programação', course: 'Informática', campus: 'Exemplo', year: 2026, semester: '2' },
+    signer: { name: 'Servidor', role: 'Cargo informado na emissão' },
+  }
+
+  it('mostra só o certificado do aluno escolhido, marcado como prévia e sem código válido', () => {
+    const [view, ...rest] = previewCertificateViews({ ...input, email: 'A@aluno.ifsc.edu.br' })
+    expect(rest).toEqual([])
+    expect(view).toMatchObject({ preview: true, rank: 1, holderName: 'Aluno A', projectTitle: 'Projeto p1' })
+    expect(isCertificateCode(view!.code)).toBe(false)
+  })
+
+  it('não mostra nada fora das posições certificadas nem com os certificados desligados', () => {
+    expect(previewCertificateViews({ ...input, email: 'b@aluno.ifsc.edu.br' })).toEqual([])
+    expect(previewCertificateViews({ ...input, email: 'a@aluno.ifsc.edu.br', settings: { ...input.settings, enabled: false } })).toEqual([])
   })
 })

@@ -255,7 +255,7 @@ const drawMedal = (pdf: JsPDF, rank: number, cx: number, cy: number, k = 1) => {
   pdf.text(label, cx, baseline, { align: 'center' })
 }
 
-const drawSignatures = (pdf: JsPDF, signatures: CertificateView['issue']['signatures'], y: number) => {
+const drawSignatures = (pdf: JsPDF, signatures: CertificateView['issue']['signatures'], y: number, preview = false) => {
   const width = MAIN.right - MAIN.left
   const columns = Math.max(1, signatures.length)
   const column = width / columns
@@ -273,15 +273,27 @@ const drawSignatures = (pdf: JsPDF, signatures: CertificateView['issue']['signat
     pdf.text(pdf.splitTextToSize(signature.role, column - 6) as string[], cx, y + 9.5, { align: 'center' })
     pdf.setTextColor(...MUTED)
     pdf.setFontSize(7.5)
-    pdf.text(`Assinado eletronicamente em ${shortDateTime(signature.signedAt)}`, cx, y + 14, { align: 'center', maxWidth: column - 4 })
+    pdf.text(preview ? 'Assinatura eletrônica feita na emissão' : `Assinado eletronicamente em ${shortDateTime(signature.signedAt)}`, cx, y + 14, { align: 'center', maxWidth: column - 4 })
   })
 }
 
-const drawFooter = (pdf: JsPDF, view: CertificateView, qr: string) => {
+const drawFooter = (pdf: JsPDF, view: CertificateView, qr: string | null) => {
   const qrSize = 22
   const qrX = MAIN.right - qrSize
   const qrY = PAGE.height - qrSize - 9
-  pdf.addImage(qr, 'PNG', qrX, qrY, qrSize, qrSize, undefined, 'FAST')
+  if (qr) pdf.addImage(qr, 'PNG', qrX, qrY, qrSize, qrSize, undefined, 'FAST')
+  else {
+    // Prévia: lugar do QR Code, que só existe depois da emissão.
+    pdf.setDrawColor(...MUTED)
+    pdf.setLineWidth(0.3)
+    pdf.setLineDashPattern([1.2, 1.2], 0)
+    pdf.rect(qrX, qrY, qrSize, qrSize, 'S')
+    pdf.setLineDashPattern([], 0)
+    pdf.setTextColor(...MUTED)
+    pdf.setFont('helvetica', 'normal')
+    pdf.setFontSize(7)
+    pdf.text(['QR Code', 'na emissão'], qrX + qrSize / 2, qrY + qrSize / 2 - 1, { align: 'center' })
+  }
   const textWidth = qrX - MAIN.left - 6
   pdf.setDrawColor(220, 224, 228)
   pdf.setLineWidth(0.3)
@@ -289,11 +301,13 @@ const drawFooter = (pdf: JsPDF, view: CertificateView, qr: string) => {
   pdf.setTextColor(...INK)
   pdf.setFont('helvetica', 'bold')
   pdf.setFontSize(9.5)
-  pdf.text(`Código de verificação: ${formatCertificateCode(view.code)}`, MAIN.left, qrY + 4)
+  pdf.text(view.preview ? 'Código de verificação: gerado na emissão' : `Código de verificação: ${formatCertificateCode(view.code)}`, MAIN.left, qrY + 4)
   pdf.setFont('helvetica', 'normal')
   pdf.setFontSize(8)
   pdf.setTextColor(...MUTED)
-  const lines = [
+  const lines = view.preview ? [
+    'Prévia sem validade, gerada na Visão do aluno com resultados ainda não publicados. O certificado válido, com código e QR Code, é emitido depois da publicação.',
+  ] : [
     `A autenticidade deste certificado pode ser conferida em ${validationDisplayUrl()}, informando o código acima, ou pela leitura do QR Code.`,
     `Emitido pelo AvaliaIF com base na versão ${view.issue.version} dos resultados publicados do ciclo.`,
   ]
@@ -303,6 +317,17 @@ const drawFooter = (pdf: JsPDF, view: CertificateView, qr: string) => {
     pdf.text(wrapped, MAIN.left, y)
     y += wrapped.length * 3.6 + 0.8
   }
+}
+
+/** Marca d'água translúcida, para o texto continuar legível. */
+const drawPreviewMark = (pdf: JsPDF, GState: typeof import('jspdf').GState) => {
+  pdf.saveGraphicsState()
+  pdf.setGState(new GState({ opacity: 0.18 }))
+  pdf.setTextColor(...MUTED)
+  pdf.setFont('helvetica', 'bold')
+  pdf.setFontSize(80)
+  pdf.text('PRÉVIA', (MAIN.left + MAIN.right) / 2, 126, { align: 'center', angle: 18 })
+  pdf.restoreGraphicsState()
 }
 
 const drawRevoked = (pdf: JsPDF, reason: string | null) => {
@@ -318,12 +343,12 @@ const drawRevoked = (pdf: JsPDF, reason: string | null) => {
 
 /** Monta o PDF. Um certificado revogado sai com a marca "REVOGADO" (a validação mostra o mesmo). */
 const buildCertificatePdf = async (view: CertificateView): Promise<JsPDF> => {
-  const [{ jsPDF }, qrcode, logo] = await Promise.all([import('jspdf'), import('qrcode'), dataUrlOf(logoUrl)])
-  const qr = await qrcode.toDataURL(validationUrl(view.code), { margin: 0, width: 360, errorCorrectionLevel: 'M', color: { dark: '#212529', light: '#ffffff' } })
+  const [{ jsPDF, GState }, qrcode, logo] = await Promise.all([import('jspdf'), import('qrcode'), dataUrlOf(logoUrl)])
+  const qr = view.preview ? null : await qrcode.toDataURL(validationUrl(view.code), { margin: 0, width: 360, errorCorrectionLevel: 'M', color: { dark: '#212529', light: '#ffffff' } })
   const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4', compress: true })
   pdf.setProperties({
     title: `Certificado — ${rankLabel(view.rank)} — ${view.holderName}`,
-    subject: `${view.issue.cycleTitle} · código ${formatCertificateCode(view.code)}`,
+    subject: `${view.issue.cycleTitle} · ${view.preview ? 'prévia sem validade' : `código ${formatCertificateCode(view.code)}`}`,
     creator: 'AvaliaIF',
   })
   drawBand(pdf)
@@ -351,9 +376,10 @@ const buildCertificatePdf = async (view: CertificateView): Promise<JsPDF> => {
   pdf.setFontSize(11)
   pdf.text(`${city}, ${longDate(view.issue.createdAt)}.`, MAIN.right, Math.max(bodyEnd + 14, 118), { align: 'right' })
 
-  drawSignatures(pdf, view.issue.signatures, Math.max(bodyEnd + 32, 145))
+  drawSignatures(pdf, view.issue.signatures, Math.max(bodyEnd + 32, 145), view.preview)
   drawFooter(pdf, view, qr)
-  if (!view.valid) drawRevoked(pdf, view.revokedReason)
+  if (view.preview) drawPreviewMark(pdf, GState)
+  else if (!view.valid) drawRevoked(pdf, view.revokedReason)
   return pdf
 }
 
@@ -362,7 +388,7 @@ const fileSlug = (value: string) =>
 
 const downloadCertificatePdf = async (view: CertificateView) => {
   const pdf = await buildCertificatePdf(view)
-  pdf.save(`certificado-${view.rank}o-lugar-${fileSlug(view.holderName)}.pdf`)
+  pdf.save(`${view.preview ? 'previa-' : ''}certificado-${view.rank}o-lugar-${fileSlug(view.holderName)}.pdf`)
 }
 
 export { buildCertificatePdf, downloadCertificatePdf }

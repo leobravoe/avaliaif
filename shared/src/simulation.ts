@@ -1,4 +1,5 @@
 import { buildPublication } from './publication.ts'
+import { publishedCertificates } from './certificates.ts'
 import { computeReviewByAudience } from './calc.ts'
 import type { ModerationEntry } from './publication.ts'
 import type { ReviewEvaluation } from './calc.ts'
@@ -133,6 +134,7 @@ const buildPreview = (input: PreviewInput) => {
       showOtherComments: input.settings.showOtherComments,
       minEvaluations: input.settings.minEvaluationsForDisclosure,
       composition: input.settings.academicComposition,
+      certificates: publishedCertificates(input.settings),
       projects: review.projects,
       classStatistics: review.classStatistics,
       classCriterionAverages: review.classCriterionAverages,
