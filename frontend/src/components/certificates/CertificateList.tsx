@@ -18,6 +18,9 @@ const CertificateList = ({ certificates }: { certificates: CertificateView[] }) 
   }, undefined, { invalidate: [] })
   return (
     <Card title="Certificado de colocação" help={ajudaAluno.certificadoAluno}>
+      {certificates.some((item) => item.preview) && (
+        <p className="mb-3 text-sm text-slate-600">Visão do servidor: certificado que este aluno receberia com estes resultados. A prévia não tem validade nem código.</p>
+      )}
       <ul className="space-y-3">
         {certificates.map((item) => (
           <li key={item.code} className="flex flex-wrap items-center gap-3 rounded-lg border border-slate-200 p-3">
@@ -27,12 +30,15 @@ const CertificateList = ({ certificates }: { certificates: CertificateView[] }) 
                 {rankLabel(item.rank)}{item.issue.scope === 'category' ? ` em ${item.category}` : ''} — {item.projectTitle}
               </p>
               <p className="text-xs text-slate-600">
-                {CERTIFICATE_SCOPE_LABELS[item.issue.scope]} · código <span className="font-mono">{formatCertificateCode(item.code)}</span>
+                {CERTIFICATE_SCOPE_LABELS[item.issue.scope]} · {item.preview ? 'código gerado na emissão' : <>código <span className="font-mono">{formatCertificateCode(item.code)}</span></>}
               </p>
               {!item.valid && <p className="text-xs text-danger">Revogado{item.revokedReason ? `: ${item.revokedReason}` : ''}</p>}
             </div>
-            {item.valid ? <Badge tone="success">Válido</Badge> : <Badge tone="danger">Revogado</Badge>}
-            {item.valid && (
+            {item.preview ? <Badge tone="pending">Prévia</Badge> : item.valid ? <Badge tone="success">Válido</Badge> : <Badge tone="danger">Revogado</Badge>}
+            {item.preview && (
+              <Button icon={<Download className="size-4" aria-hidden />} busy={action.busy === item.code} onClick={() => void action.run(item.code, () => downloadCertificatePdf(item), undefined, { invalidate: [] })}>Baixar prévia (PDF)</Button>
+            )}
+            {item.valid && !item.preview && (
               <div className="flex flex-wrap gap-2">
                 <Button icon={<Download className="size-4" aria-hidden />} busy={action.busy === item.code} onClick={() => void action.run(item.code, () => downloadCertificatePdf(item), undefined, { invalidate: [] })}>Baixar PDF</Button>
                 <Button variant="secondary" icon={<Copy className="size-4" aria-hidden />} busy={action.busy === `copiar-${item.code}`} onClick={() => copy(item.code)}>

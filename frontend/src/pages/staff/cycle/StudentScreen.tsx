@@ -1,10 +1,12 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { LogOut } from 'lucide-react'
-import { STUDENT_VISIBLE_CYCLE_STATUSES, isProjectReleased, normalizeEmail, planOpening, resultsForStudent } from '@avaliaif/shared'
+import { STUDENT_VISIBLE_CYCLE_STATUSES, certificateSettingsOf, isProjectReleased, normalizeEmail, planOpening, resultsForStudent } from '@avaliaif/shared'
 import { db } from '../../../config/firebase.ts'
+import { useAuth } from '../../../contexts/AuthContext.tsx'
 import { useAsync } from '../../../hooks/useAsync.ts'
-import { getClass, getCycle, listAssignments, listEvaluations, listMembers, listProjects, loadPublishedResults } from '../../../services/operations.ts'
+import { certificateView, previewCertificateViews } from '../../../certificates/view.ts'
+import { getClass, getCycle, listAssignments, listEvaluations, listMembers, listProjects, listStudentCertificates, loadPublishedResults } from '../../../services/operations.ts'
 import { PageHeader } from '../../../components/layout/Shell.tsx'
 import { Alert, Badge, Empty, Spinner } from '../../../components/ui/index.tsx'
 import { StudentHomeView } from '../../../components/student/StudentHomeView.tsx'
@@ -76,6 +78,25 @@ const StudentScreen = ({ context, email }: { context: ScreenContext; email: stri
     [classId, cycleId, cycle.activePublicationId, cycle.status],
   )
   const preview = usePreviewData(context, options, stage === 'previa')
+  const { user } = useAuth()
+  // Certificados: os emitidos para este aluno, na etapa publicada; os que ele receberia, na prévia.
+  const issued = useAsync(
+    async () => (stage === 'publicado' && hasPublication(cycle) ? (await listStudentCertificates(db, classId, cycleId, email)).map(certificateView) : []),
+    [stage, classId, cycleId, email, cycle.certificateIssueId, cycle.status],
+  )
+  const simulated = useMemo(() => {
+    if (stage !== 'previa' || !preview.preview) return []
+    return previewCertificateViews({
+      results: preview.preview.results,
+      members,
+      settings: certificateSettingsOf(cycle.settings),
+      email,
+      version: cycle.publicationVersion + 1,
+      cycle: { title: cycle.title, startAt: cycle.startAt.toDate(), endAt: cycle.endAt.toDate() },
+      turma,
+      signer: { name: user?.displayName?.trim() || 'Servidor responsável', role: 'Cargo informado na emissão' },
+    })
+  }, [stage, preview.preview, members, cycle, email, turma, user])
 
   const chrome = (content: React.ReactNode) => (
     <div className="min-h-full bg-slate-50">
@@ -166,6 +187,7 @@ const StudentScreen = ({ context, email }: { context: ScreenContext; email: stri
         nav={nav}
         badge={<Badge tone="pending">Prévia — não publicada · {VISIBILITY_LABELS[options.visibility]}</Badge>}
         pdfNote={options.source === 'simulated' ? 'SIMULAÇÃO — dados fictícios' : 'prévia não publicada'}
+        certificates={simulated}
       />,
     )
   }
@@ -194,6 +216,7 @@ const StudentScreen = ({ context, email }: { context: ScreenContext; email: stri
       onTabChange={setTab}
       nav={nav}
       badge={<Badge tone="success">Publicado · versão {published.data.publication.version}</Badge>}
+      certificates={issued.data ?? []}
     />,
   )
 }
