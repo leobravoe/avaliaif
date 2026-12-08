@@ -1,4 +1,7 @@
 import {
+  DEFAULT_CERTIFICATE_SETTINGS,
+  MAX_CERTIFICATE_SIGNATURES,
+  MAX_CERTIFICATE_TOP_N,
   DEFAULT_CRITERIA,
   DEFAULT_PROJECT_CATEGORY,
   DEFAULT_RUBRIC,
@@ -661,6 +664,57 @@ const testarVisibilidade: HelpTopic = {
   related: () => [visibilidade],
 }
 
+// ---------------------------------------------------------------- Certificados de colocação
+
+const certificados: HelpTopic = {
+  title: 'Certificados de colocação',
+  summary: 'Ligados, os alunos dos projetos mais bem colocados podem baixar um certificado em PDF com a posição, assinado eletronicamente por você e conferível por qualquer pessoa no site.',
+  blocks: [
+    {
+      heading: 'Como funciona',
+      items: [
+        'Depois de publicar, você assina e emite os certificados na aba Publicação. Cada autor dos projetos colocados de 1º até a posição escolhida recebe um certificado com o próprio nome.',
+        'Empates: projetos com a mesma média (nas duas casas decimais exibidas) recebem a mesma posição, e todos os empatados ganham certificado.',
+        'Classificação geral usa a posição entre todos os projetos; "dentro da categoria" usa a posição entre os projetos da mesma categoria, e o certificado cita a categoria.',
+      ],
+    },
+    {
+      heading: 'Privacidade',
+      items: [
+        'Cada certificado tem um código de verificação. Quem tiver o código (ou ler o QR Code) vê, sem login, o nome do aluno, a posição, o projeto, o ciclo e quem assinou. O e-mail do aluno nunca aparece.',
+        'O código é aleatório e não pode ser adivinhado; só o aluno, os servidores da turma e quem receber o certificado o conhecem. Avise a turma nas orientações do ciclo.',
+      ],
+    },
+    { text: `Pode ser alterado até a publicação, inclusive com o ciclo aberto, na aba Publicação. Padrão: desligado; ao ligar, vale até o ${DEFAULT_CERTIFICATE_SETTINGS.topN}º lugar (máximo de ${MAX_CERTIFICATE_TOP_N}). Com resultados já publicados, salvar gera uma nova versão.` },
+  ],
+  related: () => [emitirCertificados, classificacao, visibilidade],
+}
+
+const emitirCertificados: HelpTopic = {
+  title: 'Assinar e emitir os certificados',
+  summary: 'A emissão grava um registro assinado com a sua conta Google e um certificado por aluno colocado. Os alunos baixam o PDF na tela de resultados.',
+  blocks: [
+    {
+      heading: 'Assinatura',
+      items: [
+        'Seu nome vem da conta Google; o cargo ou a função (ex.: "Professor da unidade curricular") é o que você digitar.',
+        `Outros servidores da turma podem acrescentar a própria assinatura depois, até ${MAX_CERTIFICATE_SIGNATURES} no total. Os PDFs baixados depois disso já trazem todas as assinaturas.`,
+        'O sistema confere cada certificado com a versão publicada: posição, projeto e autoria não podem ser alterados, nem por você.',
+      ],
+    },
+    {
+      heading: 'Correções',
+      items: [
+        'Aluno sem nome no cadastro da turma fica sem certificado. Preencha o nome em Alunos e clique em "Emitir os que faltam".',
+        'Revogar um certificado (ex.: nome errado) ou a emissão inteira mantém o registro, mas a validação passa a mostrar "Revogado" com o motivo.',
+        'Republicar ou revogar a publicação revoga os certificados da versão anterior. Depois de republicar, emita de novo.',
+      ],
+    },
+    { text: 'O certificado é um reconhecimento da atividade na unidade curricular, emitido pelo AvaliaIF; não substitui certificados do SIGAA nem registros acadêmicos.' },
+  ],
+  related: () => [certificados, centralPublicacao],
+}
+
 const ajudaCiclo = {
   cicloVisaoGeral,
   configurarCiclo,
@@ -722,6 +776,8 @@ const ajudaCiclo = {
   visaoAluno,
   previaDados,
   testarVisibilidade,
+  certificados,
+  emitirCertificados,
 } satisfies Record<string, HelpTopic>
 
 export { ajudaCiclo }

@@ -16,6 +16,8 @@ const EvaluatePage = lazy(() => import('./pages/student/EvaluatePage.tsx'))
 const StudentResultsPage = lazy(() => import('./pages/student/StudentResultsPage.tsx'))
 const FindClassesPage = lazy(() => import('./pages/student/FindClassesPage.tsx'))
 const PublicCyclePage = lazy(() => import('./pages/student/PublicCyclePage.tsx'))
+// Validação pública de certificados: sem login e sem o cabeçalho do site.
+const ValidatePage = lazy(() => import('./pages/public/ValidatePage.tsx'))
 const PublicEvaluatePage = lazy(() => import('./pages/student/EvaluatePage.tsx').then((module) => ({ default: module.PublicEvaluatePage })))
 
 const RequireRole = ({ role, children, bare = false }: { role: Role; children: ReactNode; bare?: boolean }) => {
@@ -43,6 +45,7 @@ const App = () => (
     <Routes>
       <Route path="/" element={<Home />} />
       <Route path="/entrar" element={<LoginPage />} />
+      <Route path="/validar" element={<Suspense fallback={<Spinner />}><ValidatePage /></Suspense>} />
       <Route path="/servidor" element={<RequireRole role="staff"><ClassesPage /></RequireRole>} />
       {/* O último trecho (:tab) é a aba aberta; sem ele, abre a aba padrão. */}
       <Route path="/servidor/turmas/:classId/:tab?" element={<RequireRole role="staff"><ClassPage /></RequireRole>} />

@@ -15,7 +15,7 @@ import {
   writeBatch,
 } from 'firebase/firestore'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { assignmentIdFor } from '@avaliaif/shared'
+import { assignmentIdFor, competitionRanks } from '@avaliaif/shared'
 import {
   OperationError,
   calculateReview,
@@ -989,7 +989,10 @@ describe('categorias de projetos', () => {
     expect(new Set(board.map((entry) => entry.category))).toEqual(new Set(['Jogos', 'Sistemas']))
     for (const category of ['Jogos', 'Sistemas']) {
       const inCategory = board.filter((entry) => entry.category === category)
-      expect(inCategory.map((entry) => entry.categoryRank).sort()).toEqual(inCategory.map((_, i) => i + 1))
+      // Médias iguais (nas duas casas exibidas) dividem a posição: 1º, 1º, 3º.
+      const expected = competitionRanks(inCategory, (entry) => entry.statistics?.average, (entry) => entry.projectId)
+      expect(inCategory.map((entry) => entry.categoryRank)).toEqual(inCategory.map((entry) => expected.get(entry.projectId)))
+      expect(Math.min(...inCategory.map((entry) => entry.categoryRank!))).toBe(1)
     }
   })
 })

@@ -23,6 +23,7 @@ import { ajudaCiclo } from '../../../help/ciclo.ts'
 import { fromLocalInput, toLocalInput } from '../../../utils/format.ts'
 import { deadlineQuotaHint } from '../../../services/quota.ts'
 import type { CycleContext } from './types.ts'
+import { CertificateSettingsFields } from './CertificatesPanel.tsx'
 
 const visibilityHint = (value: CycleSettings['resultsVisibility']) => `${VISIBILITY_LABELS[value]}: ${VISIBILITY_SUMMARIES[value]}`
 
@@ -206,6 +207,9 @@ const ConfigTab = ({ context }: { context: CycleContext }) => {
               </>
             )}
             <p className="text-xs text-slate-500">A identidade dos avaliadores nunca é divulgada aos autores, e a publicação é sempre manual.</p>
+            <hr className="border-slate-200" />
+            <CertificateSettingsFields value={form.settings.certificates} onChange={(value) => setSettings('certificates', value)}
+              helpNote={editable ? undefined : 'Com o ciclo aberto, os certificados podem ser ligados ou ajustados na aba Publicação, sem reabrir as avaliações.'} />
             <hr className="border-slate-200" />
             <Checkbox label="Compor nota acadêmica com a nota do servidor" help={ajudaCiclo.notaAcademica} helpNote={lockNote} hint="A nota entre pares continua separada da nota acadêmica." checked={form.settings.academicComposition.enabled} onChange={(v) => setSettings('academicComposition', { ...form.settings.academicComposition, enabled: v })} />
             {form.settings.academicComposition.enabled && (

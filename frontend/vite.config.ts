@@ -7,12 +7,12 @@ import { type Plugin, defineConfig, loadEnv } from 'vite'
 
 /**
  * O GitHub Pages não reescreve rotas. Cópias do index.html cobrem os casos:
- * - `entrar.html`, `servidor.html` e `aluno.html`: o Pages serve `/avaliaif/entrar` a partir de
+ * - `entrar.html`, `servidor.html`, `aluno.html` e `validar.html`: o Pages serve `/avaliaif/entrar` a partir de
  *   `entrar.html` com status 200, então as rotas fixas abrem sem 404 no console;
  * - `404.html`: qualquer outro caminho (ex.: F5 em /avaliaif/servidor/turmas/…) ainda abre o app,
  *   mas com status 404. Links gerados pelo app usam `?rota=` (veja `src/routing.ts`) para evitar isso.
  */
-const STATIC_ROUTES = ['entrar', 'servidor', 'aluno', '404']
+const STATIC_ROUTES = ['entrar', 'servidor', 'aluno', 'validar', '404']
 const spaFallback = (): Plugin => ({
   name: 'avaliaif-spa-404',
   apply: 'build',

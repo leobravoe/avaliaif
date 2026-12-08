@@ -76,6 +76,47 @@ service cloud.firestore {
       return /databases/$(database)/documents/classes/$(classId)/members/$(email);
     }
 
+    function publicationPathOf(classId, cycleId, pubId) {
+      return /databases/$(database)/documents/classes/$(classId)/cycles/$(cycleId)/publications/$(pubId);
+    }
+
+    function resultPathOf(classId, cycleId, pubId, projectId) {
+      return /databases/$(database)/documents/classes/$(classId)/cycles/$(cycleId)/publications/$(pubId)/results/$(projectId);
+    }
+
+    function issuePath(issueId) {
+      return /databases/$(database)/documents/certificateIssues/$(issueId);
+    }
+
+    function certificatePath(code) {
+      return /databases/$(database)/documents/certificates/$(code);
+    }
+
+    function holderPath(classId, cycleId, code) {
+      return /databases/$(database)/documents/classes/$(classId)/cycles/$(cycleId)/certificateHolders/$(code);
+    }
+
+    // Código de verificação: 16 caracteres da base 32 de Crockford (80 bits aleatórios).
+    function isCertificateCode(value) {
+      return value is string && value.matches('[0-9A-HJKMNP-TV-Z]{16}');
+    }
+
+    // Certificados de colocação no ciclo (DECISIONS, 07/12/2026): ausente = desligado.
+    function validCertificateSettings(c) {
+      return c is map
+        && c.keys().hasOnly(['enabled', 'scope', 'topN']) && c.keys().hasAll(['enabled', 'scope', 'topN'])
+        && c.enabled is bool
+        && c.scope in ['overall', 'category']
+        && c.topN is int && c.topN >= 1 && c.topN <= 10;
+    }
+
+    // O que a publicação grava: a configuração ligada, ou null.
+    function publishedCertificates(settings) {
+      return settings.get('certificates', null) != null && settings.certificates.enabled == true
+        ? settings.certificates
+        : null;
+    }
+
     // Ids de projeto: minúsculas, números e hífen (sem "_" nem "@"), como em projects.
     function isProjectId(value) {
       return value is string && value.matches('[a-z0-9][a-z0-9-]{0,39}');
@@ -222,6 +263,144 @@ service cloud.firestore {
     }
 
     // ---------- Turmas ----------
+
+    // ---------- Certificados de colocação (DECISIONS, 07/12/2026) ----------
+    // Registros públicos: qualquer pessoa lê uma emissão ou um certificado pelo id (validação sem
+    // login), ninguém lista. Nenhum dos dois guarda e-mail de aluno.
+
+    // Assinatura de quem grava, na chave do próprio uid: nome e e-mail do token, cargo informado e o
+    // horário do servidor.
+    function validSignature(signatures) {
+      let s = signatures[request.auth.uid];
+      return s is map
+        && s.keys().hasOnly(['email', 'name', 'role', 'signedAt'])
+        && s.keys().hasAll(['email', 'name', 'role', 'signedAt'])
+        && s.email == myEmail()
+        && s.name == request.auth.token.get('name', '')
+        && str(s.name, 1, 200)
+        && str(s.role, 2, 120)
+        && s.signedAt == request.time;
+    }
+
+    match /certificateIssues/{issueId} {
+      function issueKeys() {
+        return ['classId', 'cycleId', 'publicationId', 'version', 'cycleTitle', 'className', 'subject', 'course',
+          'campus', 'year', 'semester', 'startAt', 'endAt', 'scope', 'topN', 'signatures', 'status',
+          'createdBy', 'createdAt', 'updatedAt', 'revokedAt', 'revokedReason'];
+      }
+
+      // Emissão da publicação ativa, com a configuração gravada na publicação e os dados da turma e do
+      // ciclo copiados sem alteração. O ciclo aponta para ela na mesma escrita, com auditoria.
+      function validNewIssue(d) {
+        let cycle = get(cyclePath(d.classId, d.cycleId)).data;
+        let turma = get(classPath(d.classId)).data;
+        let pub = get(publicationPathOf(d.classId, d.cycleId, d.publicationId)).data;
+        return d.keys().hasOnly(issueKeys()) && d.keys().hasAll(issueKeys())
+          && d.classId is string && d.cycleId is string && d.publicationId is string
+          && isOwner(d.classId)
+          && cycle.status == 'published'
+          && cycle.activePublicationId == d.publicationId
+          && pub.status == 'complete'
+          && pub.get('certificates', null) != null
+          && pub.certificates.enabled == true
+          && d.scope == pub.certificates.scope
+          && d.topN == pub.certificates.topN
+          && d.version == pub.version
+          && d.cycleTitle == cycle.title
+          && d.startAt == cycle.startAt
+          && d.endAt == cycle.endAt
+          && d.className == turma.name
+          && d.subject == turma.subject
+          && d.course == turma.course
+          && d.campus == turma.campus
+          && d.year == turma.year
+          && d.semester == turma.semester
+          && d.status == 'valid'
+          && d.createdBy == request.auth.uid
+          && d.createdAt == request.time
+          && d.updatedAt == request.time
+          && d.revokedAt == null
+          && d.revokedReason == null
+          && d.signatures is map
+          && d.signatures.keys().hasOnly([request.auth.uid]) && d.signatures.size() == 1
+          && validSignature(d.signatures)
+          && getAfter(cyclePath(d.classId, d.cycleId)).data.get('certificateIssueId', null) == issueId;
+      }
+
+      allow get: if true;
+      allow list: if isOwner(resource.data.classId);
+      allow create: if validNewIssue(request.resource.data);
+      allow update: if isOwner(resource.data.classId)
+        && resource.data.status == 'valid'
+        && request.resource.data.updatedAt == request.time
+        && (
+          // Coassinatura: outro servidor da turma acrescenta a própria assinatura, até 3 no total.
+          (onlyChanged(['signatures', 'updatedAt'])
+            && !(request.auth.uid in resource.data.signatures)
+            && request.resource.data.signatures.size() <= 3
+            && request.resource.data.signatures.diff(resource.data.signatures).affectedKeys().hasOnly([request.auth.uid])
+            && validSignature(request.resource.data.signatures))
+          // Revogação justificada, só quando o ciclo deixa de apontar para a emissão na mesma escrita.
+          || (onlyChanged(['status', 'revokedAt', 'revokedReason', 'updatedAt'])
+            && request.resource.data.status == 'revoked'
+            && request.resource.data.revokedAt == request.time
+            && request.resource.data.revokedReason is string
+            && request.resource.data.revokedReason.trim().size() >= 5
+            && request.resource.data.revokedReason.size() <= 1000
+            && getAfter(cyclePath(resource.data.classId, resource.data.cycleId)).data.get('certificateIssueId', null) != issueId)
+        );
+      allow delete: if false;
+    }
+
+    match /certificates/{code} {
+      function certificateKeys() {
+        return ['issueId', 'projectId', 'holderName', 'projectTitle', 'teamName', 'category', 'rank', 'status',
+          'createdAt', 'revokedAt', 'revokedReason'];
+      }
+
+      // Conferido contra a publicação da emissão: o aluno é autor do projeto, o nome é o do cadastro
+      // da turma, título, equipe e categoria são os publicados, e a posição está entre 1 e topN.
+      function validNewCertificate(d) {
+        let issue = getAfter(issuePath(d.issueId)).data;
+        let holder = getAfter(holderPath(issue.classId, issue.cycleId, code)).data;
+        let result = get(resultPathOf(issue.classId, issue.cycleId, issue.publicationId, d.projectId)).data;
+        let rank = issue.scope == 'category' ? result.get('categoryRank', null) : result.get('rank', null);
+        return isCertificateCode(code)
+          && d.keys().hasOnly(certificateKeys()) && d.keys().hasAll(certificateKeys())
+          && d.issueId is string
+          && isProjectId(d.projectId)
+          && isOwner(issue.classId)
+          && issue.status == 'valid'
+          && d.status == 'valid'
+          && d.createdAt == request.time
+          && d.revokedAt == null
+          && d.revokedReason == null
+          && holder.code == code
+          && holder.issueId == d.issueId
+          && holder.projectId == d.projectId
+          && holder.email in result.audienceEmails
+          && str(d.holderName, 1, 200)
+          && d.holderName == get(memberPathOf(issue.classId, holder.email)).data.name
+          && d.projectTitle == result.projectTitle
+          && d.teamName == result.teamName
+          && d.category == result.get('category', 'Projetos')
+          && rank is int && d.rank == rank && rank >= 1 && rank <= issue.topN;
+      }
+
+      allow get: if true;
+      allow list: if false;
+      allow create: if validNewCertificate(request.resource.data);
+      // Revogação individual (ex.: nome corrigido no cadastro), com justificativa.
+      allow update: if isOwner(get(issuePath(resource.data.issueId)).data.classId)
+        && resource.data.status == 'valid'
+        && onlyChanged(['status', 'revokedAt', 'revokedReason'])
+        && request.resource.data.status == 'revoked'
+        && request.resource.data.revokedAt == request.time
+        && request.resource.data.revokedReason is string
+        && request.resource.data.revokedReason.trim().size() >= 5
+        && request.resource.data.revokedReason.size() <= 1000;
+      allow delete: if false;
+    }
 
     match /classes/{classId} {
       function validClass() {
@@ -383,7 +562,7 @@ service cloud.firestore {
           && request.resource.data.keys().hasOnly(['action', 'cycleId', 'target', 'reason', 'actorUid', 'actorEmail', 'at'])
           && request.resource.data.action in ['cycle.open', 'cycle.extend', 'cycle.close', 'cycle.reopen',
                'cycle.publish', 'cycle.republish', 'cycle.revoke', 'cycle.archive', 'cycle.relax', 'cycle.edit', 'cycle.visibility', 'cycle.releaseAll', 'project.release', 'project.unrelease',
-               'assignment.waive', 'evaluation.moderate']
+               'certificates.issue', 'certificates.revoke', 'assignment.waive', 'evaluation.moderate']
           && str(request.resource.data.cycleId, 1, 100)
           && linkedToTransition(request.resource.data)
           && str(request.resource.data.target, 0, 300)
@@ -416,6 +595,7 @@ service cloud.firestore {
             && d.settings.resultsVisibility in ['private', 'comparative', 'shared', 'open']
             && (!('showOtherComments' in d.settings) || d.settings.showOtherComments is bool)
             && (!('projectRelease' in d.settings) || d.settings.projectRelease in ['all', 'manual'])
+            && certificateSettingsOk(d)
             && (!('releasedProjects' in d) || d.releasedProjects is map)
             && (!('lastRelease' in d) || d.lastRelease == null || isProjectId(d.lastRelease))
             && d.settings.showRanking is bool
@@ -440,6 +620,26 @@ service cloud.firestore {
         // Liberação por projeto (04/12/2026): opcionais, porque os ciclos anteriores não as têm.
         function releaseKeys() {
           return ['releasedProjects', 'lastRelease'];
+        }
+
+        // Certificados (07/12/2026). Só confere a configuração quando ela muda: toda gravação no ciclo
+        // passa por validConfig, e o lote de republicação fica perto do limite de 1.000 expressões.
+        function certificateSettingsOk(d) {
+          return !('certificates' in d.settings)
+            || (resource != null && resource.data.settings.get('certificates', null) == d.settings.certificates)
+            || validCertificateSettings(d.settings.certificates);
+        }
+
+        // Certificados (07/12/2026): opcional, pelo mesmo motivo.
+        function optionalKeys() {
+          return releaseKeys().concat(['certificateIssueId']);
+        }
+
+        // Revogar ou substituir a publicação exige revogar antes a emissão de certificados dela, numa
+        // escrita própria com auditoria (certificateEdit). Assim nenhum certificado continua válido para
+        // uma versão que deixou de ser a visível.
+        function certificatesReleased(o) {
+          return o.get('certificateIssueId', null) == null;
         }
 
         function configFields() {
@@ -550,7 +750,7 @@ service cloud.firestore {
             // Visibilidade dos resultados: muda sem reabrir avaliações (vale na próxima publicação).
             || (o.status in ['open', 'closed', 'published'] && d.status == o.status
               && onlyChanged(['settings', 'lastAuditId', 'updatedAt'])
-              && d.settings.diff(o.settings).affectedKeys().hasOnly(['resultsVisibility', 'showRanking', 'showOtherComments'])
+              && d.settings.diff(o.settings).affectedKeys().hasOnly(['resultsVisibility', 'showRanking', 'showOtherComments', 'certificates'])
               && auditedNow(classId, d.lastAuditId, 'cycle.visibility', cycleId))
             // Liberação ou recolhimento de um projeto no modo "manual": muda exatamente a entrada
             // `lastRelease` do mapa, com o horário da gravação ao liberar, e deixa auditoria.
@@ -622,6 +822,7 @@ service cloud.firestore {
             // Republicação: substitui a versão visível.
             || (o.status == 'published' && d.status == 'published'
               && onlyChanged(['activePublicationId', 'publicationVersion', 'publishedAt', 'lastAuditId', 'updatedAt'])
+              && certificatesReleased(o)
               && validSwitch(d, o)
               && getAfter(pubPath(o.activePublicationId)).data.status == 'superseded'
               && auditedNow(classId, d.lastAuditId, 'cycle.republish', cycleId))
@@ -629,6 +830,7 @@ service cloud.firestore {
             || (o.status == 'published' && d.status == 'closed'
               && onlyChanged(['status', 'activePublicationId', 'publishedAt', 'lastAuditId', 'updatedAt'])
               && d.activePublicationId == null && d.publishedAt == null
+              && certificatesReleased(o)
               && getAfter(pubPath(o.activePublicationId)).data.status == 'revoked'
               && auditedNow(classId, d.lastAuditId, 'cycle.revoke', cycleId))
             // Arquivamento.
@@ -636,6 +838,32 @@ service cloud.firestore {
               && onlyChanged(['status', 'lastAuditId', 'updatedAt'])
               && auditedNow(classId, d.lastAuditId, 'cycle.archive', cycleId))
           ) && d.updatedAt == request.time;
+        }
+
+        // Certificados (07/12/2026). Avaliadas antes das demais transições e sem validConfig, porque
+        // só o apontamento e a auditoria mudam; o lote da emissão também valida a emissão assinada e
+        // ficaria acima do limite de 1.000 expressões por requisição se percorresse staffEdit.
+        function certificateEdit(d, o) {
+          return onlyChanged(['certificateIssueId', 'lastAuditId', 'updatedAt'])
+            && d.updatedAt == request.time
+            && (
+            // Emissão de certificados: aponta para a emissão assinada gravada na mesma requisição.
+            (o.status == 'published' && d.status == 'published'
+              && o.get('certificateIssueId', null) == null
+              && d.certificateIssueId is string
+              && !exists(issuePath(d.certificateIssueId))
+              && getAfter(issuePath(d.certificateIssueId)).data.classId == classId
+              && getAfter(issuePath(d.certificateIssueId)).data.cycleId == cycleId
+              && auditedNow(classId, d.lastAuditId, 'certificates.issue', cycleId)
+              && getAfter(auditPath(classId, d.lastAuditId)).data.target == d.certificateIssueId)
+            // Revogação da emissão: todos os certificados dela deixam de valer na validação.
+            || (o.status in ['published', 'archived'] && d.status == o.status
+              && o.get('certificateIssueId', null) is string
+              && d.certificateIssueId == null
+              && getAfter(issuePath(o.certificateIssueId)).data.status == 'revoked'
+              && auditedNow(classId, d.lastAuditId, 'certificates.revoke', cycleId)
+              && getAfter(auditPath(classId, d.lastAuditId)).data.target == o.certificateIssueId)
+          );
         }
 
         function waiverRecorded(assignmentId, auditId) {
@@ -683,8 +911,9 @@ service cloud.firestore {
           || (isActiveMember(classId) && resource.data.status in ['open', 'editing', 'closed', 'published', 'archived']);
 
         allow create: if isOwner(classId) && classActive(classId)
-          && request.resource.data.keys().hasOnly(cycleKeys().concat(releaseKeys()))
+          && request.resource.data.keys().hasOnly(cycleKeys().concat(optionalKeys()))
           && request.resource.data.keys().hasAll(cycleKeys())
+          && request.resource.data.get('certificateIssueId', null) == null
           && request.resource.data.get('releasedProjects', {}) == {}
           && request.resource.data.get('lastRelease', null) == null
           && validConfig(request.resource.data)
@@ -703,14 +932,41 @@ service cloud.firestore {
           && request.resource.data.createdAt == request.time
           && request.resource.data.updatedAt == request.time;
 
-        allow update: if request.resource.data.keys().hasOnly(cycleKeys().concat(releaseKeys()))
-          && validConfig(request.resource.data)
+        allow update: if request.resource.data.keys().hasOnly(cycleKeys().concat(optionalKeys()))
           && (
-            (isOwner(classId) && staffEdit(request.resource.data, resource.data))
-            || studentSubmission(request.resource.data, resource.data)
+            (request.resource.data.get('certificateIssueId', null) != resource.data.get('certificateIssueId', null)
+              && isOwner(classId) && certificateEdit(request.resource.data, resource.data))
+            || (validConfig(request.resource.data)
+                && ((isOwner(classId) && staffEdit(request.resource.data, resource.data))
+                    || studentSubmission(request.resource.data, resource.data)))
           );
 
         allow delete: if false;
+
+        // ----- Ligação privada entre o código do certificado e o aluno (DECISIONS, 07/12/2026).
+        // Gravada junto do certificado; o aluno encontra os próprios códigos por consulta de e-mail.
+        match /certificateHolders/{code} {
+          function holderKeys() {
+            return ['code', 'issueId', 'projectId', 'email', 'holderName', 'rank', 'createdAt'];
+          }
+
+          allow get, list: if isOwner(classId) || (isStudent() && resource.data.email == myEmail());
+          allow create: if isOwner(classId)
+            && isCertificateCode(code)
+            && request.resource.data.keys().hasOnly(holderKeys())
+            && request.resource.data.keys().hasAll(holderKeys())
+            && request.resource.data.code == code
+            && isStudentEmail(request.resource.data.email)
+            && request.resource.data.createdAt == request.time
+            && !exists(certificatePath(code))
+            && getAfter(certificatePath(code)).data.issueId == request.resource.data.issueId
+            && getAfter(certificatePath(code)).data.projectId == request.resource.data.projectId
+            && getAfter(certificatePath(code)).data.holderName == request.resource.data.holderName
+            && getAfter(certificatePath(code)).data.rank == request.resource.data.rank
+            && getAfter(issuePath(request.resource.data.issueId)).data.classId == classId
+            && getAfter(issuePath(request.resource.data.issueId)).data.cycleId == cycleId;
+          allow update, delete: if false;
+        }
 
         // ----- Projetos: editáveis somente no rascunho; só o servidor lê (guardam os e-mails dos
         // integrantes). A turma lê a cópia sem e-mails em publicProjects (SEG-03). -----
@@ -1023,8 +1279,9 @@ service cloud.firestore {
             && cycleData(classId, cycleId).status in ['closed', 'published']
             && request.resource.data.keys().hasOnly(['version', 'status', 'visibility', 'showRanking', 'minEvaluations',
                  'cycleTitle', 'scoreScale', 'criteria', 'expectedResults', 'showOtherComments', 'createdAt', 'createdBy', 'completedAt',
-                 'endedAt', 'endReason'])
+                 'endedAt', 'endReason', 'certificates'])
             && request.resource.data.status == 'preparing'
+            && request.resource.data.get('certificates', null) == publishedCertificates(cycleData(classId, cycleId).settings)
             && request.resource.data.version == cycleData(classId, cycleId).publicationVersion + 1
             && request.resource.data.visibility == cycleData(classId, cycleId).settings.resultsVisibility
             && request.resource.data.showRanking == cycleData(classId, cycleId).settings.showRanking
@@ -1061,8 +1318,10 @@ service cloud.firestore {
               && get(pubPath(pubId)).data.status == 'preparing'
               && request.resource.data.keys().hasOnly(['projectId', 'projectTitle', 'teamName', 'category', 'audienceEmails',
                    'version', 'statistics', 'criterionAverages', 'distribution', 'strengths', 'improvements',
-                   'withheld', 'byAudience', 'academic', 'createdAt'])
+                   'withheld', 'byAudience', 'academic', 'rank', 'categoryRank', 'createdAt'])
               && request.resource.data.projectId == projectId
+              && (request.resource.data.get('rank', null) == null || request.resource.data.rank is int)
+              && (request.resource.data.get('categoryRank', null) == null || request.resource.data.categoryRank is int)
               && request.resource.data.audienceEmails is list
               && request.resource.data.strengths is list
               && request.resource.data.improvements is list

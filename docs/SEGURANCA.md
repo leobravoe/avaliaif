@@ -749,3 +749,17 @@ Análise feita depois da rodada de pentest de 06/12/2026. Nenhum dos riscos abai
 | Alerta do Dependabot do `glob` (GHSA-c6wh-w8c3-cv3g) | Nenhum no site: só no `firebase-tools` | Dispensado em 06/12/2026 como risco tolerável |
 
 O registro das leituras guarda o e-mail e o uid de quem leu por 30 dias, no projeto do responsável. Para achar a conta que gastou a cota, no Logs Explorer: `protoPayload.serviceName="firestore.googleapis.com"` e `logName:"data_access"`, agrupando por `protoPayload.authenticationInfo.thirdPartyPrincipal`.
+
+## Certificados de colocação (07/12/2026)
+
+A emissão de certificados abre a primeira leitura sem login do projeto. Superfície e defesas:
+
+| Ameaça | Defesa | Teste |
+| --- | --- | --- |
+| Enumerar certificados ou emissões | `list` negado em `certificates`; em `certificateIssues`, só o dono da turma lista. Código de 80 bits aleatório | `certificados.test.ts`: listagem sem login recusada |
+| Descobrir e-mails de alunos pela validação | O e-mail fica só em `certificateHolders`, legível pelo dono e pelo próprio aluno | Idem: validação sem login não recebe e-mail |
+| Servidor forjar colocação, nome ou autor | O certificado é cruzado com o resultado publicado e a matrícula (`getAfter` do titular, `audienceEmails`, `rank` ou `categoryRank`, limite `topN`) | Idem: outra posição, não autor e outro nome recusados |
+| Assinar em nome de outra pessoa | Cada assinatura só grava a chave do próprio uid, com nome e e-mail iguais aos do token e `request.time` | Idem: coassinatura |
+| Certificado continuar válido depois de mudar a nota | Republicar ou revogar exige que a emissão já esteja revogada; a interface revoga antes, com auditoria | Idem: republicação e revogação |
+
+Lacuna residual: um PDF pode ser editado por quem o recebe. Por isso a autenticidade vale pela página de validação, não pelo arquivo, e o rodapé do certificado diz isso.
