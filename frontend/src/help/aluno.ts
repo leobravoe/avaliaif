@@ -45,7 +45,22 @@ const comparacaoTurma: HelpTopic = {
   summary: '"Média da turma" é a média das notas de todos os projetos. "Seu desempenho" é a diferença entre a nota do seu projeto e essa média: positiva, acima; negativa, abaixo.',
 }
 
+const certificadoAluno: HelpTopic = {
+  title: 'Seu certificado de colocação',
+  summary: 'O servidor emitiu certificados para os projetos mais bem colocados neste ciclo. Baixe o PDF e guarde ou envie para quem precisar.',
+  blocks: [
+    {
+      items: [
+        'O certificado traz um código de verificação e um QR Code. Quem os tiver pode conferir, no site do AvaliaIF e sem login, se o certificado é autêntico e continua válido.',
+        'A página de validação mostra seu nome, a posição, o projeto, o ciclo e quem assinou. Seu e-mail não aparece.',
+        'Se o nome estiver errado, fale com o servidor: ele corrige o cadastro e emite um novo certificado; o anterior passa a constar como revogado.',
+      ],
+    },
+  ],
+}
+
 const ajudaAluno = {
+  certificadoAluno,
   notasPorCriterio,
   feedback,
   notaPares,

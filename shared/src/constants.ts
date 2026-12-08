@@ -106,6 +106,11 @@ const AUDIT_ACTIONS = [
   'cycle.relax',
   'cycle.edit',
   'cycle.visibility',
+  'cycle.releaseAll',
+  'project.release',
+  'project.unrelease',
+  'certificates.issue',
+  'certificates.revoke',
   'assignment.waive',
   'evaluation.moderate',
 ] as const

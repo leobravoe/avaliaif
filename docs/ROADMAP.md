@@ -513,6 +513,17 @@ Próxima pendência: o aviso "Configuração salva." aparece no topo da aba, lon
 
 Próxima pendência: o aviso "Configuração salva." aparece no topo da aba, longe do botão Salvar rascunho; avaliar mostrá-lo também junto do botão.
 
+## Certificados de colocação (07/12/2026)
+
+| Entrega | Verificação |
+| --- | --- |
+| Opção "Emitir certificados de colocação" na configuração do ciclo e no card de visibilidade da publicação (geral ou por categoria, até a posição 1 a 10), com ajuda "?". Empates com posição de competição (1, 1, 3) | `tests/unit/certificates.test.ts`: empates, código, configuração, plano de emissão, posições na publicação e texto |
+| Painel "Certificados de colocação" na aba Publicação: assinar e emitir, coassinar, emitir os que faltam, revogar um ou todos, baixar PDF. Republicar ou revogar a publicação revoga a emissão antes | `tests/security/certificados.test.ts` (7 testes): fluxo completo com validação sem login, falsificação recusada (outra posição, não autor, outro nome, listagem), coassinatura, revogação e reemissão; suíte completa de regras |
+| PDF em A4 paisagem no modelo do IFSC (faixa verde, marca, medalha, texto, assinaturas, QR Code e código), gerado no navegador; card do certificado nos resultados do aluno | Conferido nos emuladores com o seed (terceiro ciclo, "Mostra de protótipos (certificados)"): aluno 15 baixa o certificado de 3º lugar, com cerca de 50 KB |
+| Página pública `/validar` (válido, revogado, não encontrado), com segunda via | Conferida sem login; `auditar:console` passa por `/validar` com código válido, inválido e inexistente |
+
+Próxima pendência: publicar as regras antes do front-end e emitir os certificados de um ciclo real para conferir a impressão.
+
 ## Etapa 11 — implantação
 
 | Item | Situação |

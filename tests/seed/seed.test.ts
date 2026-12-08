@@ -16,11 +16,15 @@ import type { Firestore } from 'firebase/firestore'
 import { it } from 'vitest'
 import { DEFAULT_CRITERIA, DEFAULT_RUBRIC, DEFAULT_SETTINGS } from '@avaliaif/shared'
 import {
+  calculateReview,
+  closeCycle,
   createClass,
   createCycle,
+  issueCertificates,
   importMembers,
   listMyAssignments,
   openCycle,
+  publishResults,
   requestToJoin,
   saveEvaluation,
   setClassListed,
@@ -137,6 +141,40 @@ it('popula os emuladores', async () => {
   }
   await openCycle(staffDb, staff, classId, feiraId)
   for (const projectId of ['p1', 'p2']) await setProjectRelease(staffDb, staff, classId, feiraId, projectId, true)
+
+  // Certificados de colocação: terceiro ciclo, publicado, com os certificados assinados e emitidos.
+  // As notas favorecem a equipe 1, para o aluno01 ter certificado de 1º lugar.
+  const mostraId = await createCycle(staffDb, classId, {
+    title: 'Mostra de protótipos (certificados)',
+    description: 'Ciclo publicado com certificados de colocação até o 3º lugar.',
+    settings: { ...DEFAULT_SETTINGS, showRanking: true, certificates: { enabled: true, scope: 'overall', topN: 3 } },
+    criteria: DEFAULT_CRITERIA,
+    rubric: DEFAULT_RUBRIC,
+    startAt: new Date(Date.now() - 7200_000),
+    endAt: new Date(Date.now() + 86_400_000),
+  })
+  for (const [index, title] of titles.entries()) {
+    const members = students.slice(index * 6, index * 6 + 6)
+    await saveProject(staffDb, classId, mostraId, `p${index + 1}`, {
+      title, description: `Projeto fictício: ${title.toLowerCase()}.`, teamName: `Equipe 0${index + 1}`, category: index % 2 ? 'Jogos' : 'Sistemas',
+      memberEmails: members.map((s) => s.email), memberNames: members.map((s) => s.name),
+      imageUrl: '', repositoryUrl: '', applicationUrl: '', videoUrl: '', instructions: '', order: index + 1,
+    })
+  }
+  await openCycle(staffDb, staff, classId, mostraId)
+  for (const student of students) {
+    const db = context(student.uid, student.email)
+    for (const assignment of await listMyAssignments(db, student, classId, mostraId)) {
+      const value = 10 - Number(assignment.projectId.slice(1))
+      await saveEvaluation(db, student, classId, mostraId, assignment.id, {
+        scores: Object.fromEntries(DEFAULT_CRITERIA.map((criterion) => [criterion.id, value])), feedback: { strengths: strengths[0]!, improvements: improvements[0]! }, submit: true,
+      })
+    }
+  }
+  await closeCycle(staffDb, staff, classId, mostraId)
+  await calculateReview(staffDb, staff, classId, mostraId)
+  await publishResults(staffDb, staff, classId, mostraId, { reason: '' })
+  await issueCertificates(staffDb, staff, classId, mostraId, { name: 'prof', role: 'Professor da unidade curricular' })
 
   // Diretório de turmas e pedidos de inclusão pendentes.
   await setClassListed(staffDb, classId, true)

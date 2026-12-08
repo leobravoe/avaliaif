@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { CheckCircle2, Circle } from 'lucide-react'
-import { VISIBILITY_LABELS, pendingCount } from '@avaliaif/shared'
+import { VISIBILITY_LABELS, certificateSettingsOf, pendingCount, publishedCertificates } from '@avaliaif/shared'
 import { db } from '../../../config/firebase.ts'
 import { useActor } from '../../../contexts/AuthContext.tsx'
 import { useAction, useAsync } from '../../../hooks/useAsync.ts'
@@ -21,6 +21,11 @@ import { ajudaCiclo } from '../../../help/ciclo.ts'
 import { formatDateTime, fromLocalInput, toLocalInput } from '../../../utils/format.ts'
 import { deadlineQuotaHint } from '../../../services/quota.ts'
 import type { CycleContext } from './types.ts'
+import { CertificateSettingsFields, CertificatesPanel } from './CertificatesPanel.tsx'
+
+type MaybeCertificates = { enabled: boolean; scope: string; topN: number } | null | undefined
+const sameCertificates = (a: MaybeCertificates, b: MaybeCertificates) =>
+  (a?.enabled ?? false) === (b?.enabled ?? false) && (!a?.enabled || (a.scope === b?.scope && a.topN === b?.topN))
 
 /** Nome da visibilidade no meio de uma frase ("visibilidade comparativo"). */
 const visibilityNames: Record<string, string> = Object.fromEntries(Object.entries(VISIBILITY_LABELS).map(([key, label]) => [key, label.toLocaleLowerCase('pt-BR')]))
@@ -45,11 +50,13 @@ const PublicationTab = ({ context }: { context: CycleContext }) => {
     resultsVisibility: cycle.settings.resultsVisibility,
     showRanking: cycle.settings.showRanking,
     showOtherComments: cycle.settings.showOtherComments !== false,
+    certificates: certificateSettingsOf(cycle.settings),
     reason: '',
   })
   const visibilityChanged = visibility.resultsVisibility !== cycle.settings.resultsVisibility
     || visibility.showRanking !== cycle.settings.showRanking
     || visibility.showOtherComments !== (cycle.settings.showOtherComments !== false)
+    || !sameCertificates(visibility.certificates, certificateSettingsOf(cycle.settings))
   const pending = pendingCount(cycle.counters)
   const closed = cycle.status !== 'open'
   const review = data.data?.review
@@ -70,7 +77,8 @@ const PublicationTab = ({ context }: { context: CycleContext }) => {
   const publishedOutdated = cycle.status === 'published' && activePublication !== undefined && (
     activePublication.visibility !== cycle.settings.resultsVisibility
     || activePublication.showRanking !== cycle.settings.showRanking
-    || (activePublication.showOtherComments ?? true) !== (cycle.settings.showOtherComments !== false))
+    || (activePublication.showOtherComments ?? true) !== (cycle.settings.showOtherComments !== false)
+    || !sameCertificates(activePublication.certificates, publishedCertificates(cycle.settings)))
   const visibilityReason = (reason: string, chosen: string) => reason.trim().length >= 5 ? reason.trim() : `Visibilidade dos resultados alterada para "${visibilityNames[chosen] ?? chosen}"`
   const after = async () => {
     setDialog(null)
@@ -92,6 +100,7 @@ const PublicationTab = ({ context }: { context: CycleContext }) => {
           resultsVisibility: visibility.resultsVisibility,
           showRanking: visibility.showRanking,
           showOtherComments: visibility.showOtherComments,
+          certificates: visibility.certificates,
         }, reason)
         await publishResults(db, actor, classId, cycleId, { reason })
         setVisibility({ ...visibility, reason: '' })
@@ -184,6 +193,9 @@ const PublicationTab = ({ context }: { context: CycleContext }) => {
               )}
             </div>
           </div>
+          <div className="mt-3 border-t border-slate-100 pt-3">
+            <CertificateSettingsFields value={visibility.certificates} onChange={(certificates) => setVisibility({ ...visibility, certificates })} />
+          </div>
           {visibility.resultsVisibility === 'open' && (
             <div className="mt-3"><Alert tone="pending">Os alunos da turma verão as notas{visibility.showOtherComments ? ' e os comentários' : ''} de todas as equipes. Quem avaliou e a nota acadêmica nunca são divulgados.</Alert></div>
           )}
@@ -196,6 +208,7 @@ const PublicationTab = ({ context }: { context: CycleContext }) => {
                   resultsVisibility: visibility.resultsVisibility,
                   showRanking: visibility.showRanking,
                   showOtherComments: visibility.showOtherComments,
+                  certificates: visibility.certificates,
                 }, visibility.reason)
                 setVisibility({ ...visibility, reason: '' })
                 await context.reload()
@@ -212,6 +225,8 @@ const PublicationTab = ({ context }: { context: CycleContext }) => {
           )}
         </Card>
       )}
+
+      {(cycle.status === 'published' || cycle.status === 'archived') && <CertificatesPanel context={context} activePublication={activePublication} />}
 
       <Card title="Histórico de publicações" help={ajudaCiclo.versoes}>
         {(data.data?.publications ?? []).length === 0 ? <p className="text-sm text-slate-600">Nenhuma versão publicada.</p> : (
@@ -243,6 +258,9 @@ const PublicationTab = ({ context }: { context: CycleContext }) => {
           <div className="space-y-3 text-sm">
             {dialog.kind === 'publish' && <p>Todos os resultados do ciclo serão liberados de uma só vez, conforme a visibilidade <strong>{visibilityNames[cycle.settings.resultsVisibility]}</strong>. Os avaliadores nunca são identificados. A versão publicada é imutável.</p>}
             {dialog.kind === 'republish' && <p>Uma nova versão completa será gerada e substituirá a visível numa única troca. A versão atual fica preservada no histórico.</p>}
+            {(dialog.kind === 'republish' || dialog.kind === 'revoke' || dialog.kind === 'visibility' || dialog.kind === 'apply') && cycle.certificateIssueId && (
+              <Alert tone="pending">Os certificados emitidos para a versão atual serão revogados, com este motivo. Depois de republicar, emita-os de novo.</Alert>
+            )}
             {(dialog.kind === 'visibility' || dialog.kind === 'apply') && (() => {
               const target = dialog.kind === 'visibility'
                 ? visibility

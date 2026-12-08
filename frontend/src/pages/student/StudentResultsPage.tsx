@@ -2,7 +2,8 @@ import { Navigate, useParams } from 'react-router-dom'
 import { db } from '../../config/firebase.ts'
 import { useActor } from '../../contexts/AuthContext.tsx'
 import { useAsync } from '../../hooks/useAsync.ts'
-import { getClass, getCycle, loadPublishedResults } from '../../services/operations.ts'
+import { getClass, getCycle, listMyCertificates, loadPublishedResults } from '../../services/operations.ts'
+import { certificateView } from '../../certificates/view.ts'
 import { MINUTE, cachedRead } from '../../services/readCache.ts'
 import { PageHeader } from '../../components/layout/Shell.tsx'
 import { Alert, Badge, Empty, Spinner } from '../../components/ui/index.tsx'
@@ -23,13 +24,17 @@ const StudentResultsPage = () => {
     // Uma versão publicada não muda; o ciclo, lido a cada visita, diz qual versão está ativa.
     const published = await cachedRead(`aluno/resultados/${classId}/${cycleId}/${publicationId}/${actor.email}`, 10 * MINUTE,
       () => loadPublishedResults(db, actor, classId, cycleId, publicationId))
-    return { turma, cycle, published }
+    // Certificados só existem quando a versão publicada os prevê; a lista muda quando o servidor emite.
+    const certificates = published.publication.certificates?.enabled
+      ? (await listMyCertificates(db, actor, classId, cycleId)).map(certificateView)
+      : []
+    return { turma, cycle, published, certificates }
   }, [classId, cycleId, actor.email])
 
   if (invalid) return <Navigate to={pathOf('mine')} replace />
   if (data.loading && !data.data) return <Spinner />
   if (data.error || !data.data) return <Alert tone="danger">{data.error}</Alert>
-  const { turma, cycle, published } = data.data
+  const { turma, cycle, published, certificates } = data.data
   if (!published) {
     return (
       <>
@@ -52,6 +57,7 @@ const StudentResultsPage = () => {
       onTabChange={select}
       nav={studentRoutes(classId, cycleId)}
       badge={<Badge tone="success">Publicado · versão {published.publication.version}</Badge>}
+      certificates={certificates}
     />
   )
 }

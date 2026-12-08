@@ -1,5 +1,6 @@
 import { MAX_CRITERIA, MAX_PROJECT_MEMBERS, PROJECTS_PER_RULES_BATCH, WRITE_BATCH_LIMIT } from './constants.ts'
 import { normalizeEmail } from './emails.ts'
+import { validateCertificateSettings } from './certificates.ts'
 import type { Criterion, CycleCounters, CycleSettings, CycleStatus, ProjectReleaseMode, RubricBand } from './types.ts'
 
 const ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,39}$/
@@ -53,6 +54,7 @@ const validateCycleConfig = (input: ConfigInput): string[] => {
   const peerWeight = input.settings.academicComposition.peerWeight
   if (peerWeight < 0 || peerWeight > 1) errors.push('O peso dos alunos na nota acadêmica deve estar entre 0% e 100%.')
   if (input.settings.minEvaluationsForDisclosure < 1) errors.push('A quantidade mínima para divulgação deve ser ao menos 1.')
+  errors.push(...validateCertificateSettings(input.settings.certificates))
   if (!input.startAt || !input.endAt) errors.push('Informe a abertura e o prazo de encerramento.')
   else if (input.endAt.getTime() <= input.startAt.getTime()) errors.push('O prazo deve ser posterior à abertura.')
   return errors

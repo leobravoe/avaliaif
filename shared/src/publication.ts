@@ -1,8 +1,10 @@
 import { academicGrade } from './calc.ts'
+import { competitionRanks } from './certificates.ts'
 import { projectCategory } from './constants.ts'
 import type {
   AcademicComposition,
   AudienceResult,
+  CertificateSettings,
   EvaluationAudience,
   OverviewAudience,
   ProjectReview,
@@ -30,6 +32,8 @@ interface BuildPublicationInput {
   showRanking: boolean
   /** Modo aberto à turma: divulgar comentários dos outros projetos (padrão: sim). */
   showOtherComments?: boolean
+  /** Certificados de colocação da publicação; ligados, os resultados levam a posição do projeto. */
+  certificates?: CertificateSettings | null
   minEvaluations: number
   composition: AcademicComposition
   /** Apuração com todas as avaliações válidas (turma e público geral). */
@@ -58,6 +62,8 @@ const PUBLISHED_RESULT_FIELDS = [
   'withheld',
   'byAudience',
   'academic',
+  'rank',
+  'categoryRank',
   'createdAt',
 ] as const
 
@@ -105,12 +111,10 @@ const toAudienceResult = (project: ProjectReview | undefined, input: BuildPublic
   }
 }
 
+/** Posição de cada projeto pela média, com empates na mesma posição (1º, 1º, 3º). */
 const rankOf = (projects: ProjectReview[]) => {
-  const ranked = [...projects].filter((project) => project.statistics).sort((a, b) => b.statistics!.average - a.statistics!.average)
-  return (projectId: string) => {
-    const index = ranked.findIndex((item) => item.projectId === projectId)
-    return index < 0 ? null : index + 1
-  }
+  const ranks = competitionRanks(projects, (project) => project.statistics?.average, (project) => project.projectId)
+  return (projectId: string) => ranks.get(projectId) ?? null
 }
 
 /** Posição do projeto entre os da mesma categoria. */
@@ -149,6 +153,10 @@ const overviewFor = (review: AudienceReview, input: BuildPublicationInput): Over
  * proteções de anonimato.
  */
 const buildPublication = <T>(input: BuildPublicationInput, createdAt: T) => {
+  const rank = rankOf(input.projects)
+  const categoryRank = categoryRankOf(input.projects)
+  // A própria equipe recebe a posição quando a turma vê a classificação ou quando ela vai para o certificado.
+  const ranked = input.showRanking || input.certificates?.enabled === true
   const audiences = Object.entries(input.audiences ?? {}) as Array<[EvaluationAudience, AudienceReview]>
   const results: Array<PublishedProjectResult<T>> = input.projects.map((project) => {
     const main = toAudienceResult(project, input)
@@ -174,6 +182,8 @@ const buildPublication = <T>(input: BuildPublicationInput, createdAt: T) => {
         ? Object.fromEntries(slices.map(([audience, item]) => [audience, toAudienceResult(item, input, smallSlice)]))
         : null,
       academic,
+      rank: ranked && project.statistics ? rank(project.projectId) : null,
+      categoryRank: ranked && project.statistics ? categoryRank(project) : null,
       createdAt,
     }
   })
@@ -191,8 +201,6 @@ const buildPublication = <T>(input: BuildPublicationInput, createdAt: T) => {
         createdAt,
       }
   // Painel da turma: resultados de todos os projetos, sem nota acadêmica nem e-mails.
-  const rank = rankOf(input.projects)
-  const categoryRank = categoryRankOf(input.projects)
   const withoutComments = (result: AudienceResult): AudienceResult =>
     input.showOtherComments === false ? { ...result, strengths: [], improvements: [] } : result
   const board: Array<PublishedBoardEntry<T>> = input.visibility !== 'open'

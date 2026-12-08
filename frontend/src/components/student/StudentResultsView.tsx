@@ -8,6 +8,8 @@ import { Alert, Empty, Tabs } from '../ui/index.tsx'
 import { AUDIENCE_LABELS, type AudienceFilter, AudienceSelect, PublishedResults } from '../results/ResultView.tsx'
 import { ClassBoard } from '../results/ClassBoard.tsx'
 import { crumbTo, type StudentNav } from './nav.tsx'
+import { CertificateList } from '../certificates/CertificateList.tsx'
+import type { CertificateView } from '../../certificates/view.ts'
 
 type ResultsTab = 'mine' | 'all'
 
@@ -28,10 +30,12 @@ interface StudentResultsViewProps {
   badge: ReactNode
   /** Acrescentado ao subtítulo do PDF (ex.: "prévia não publicada"). */
   pdfNote?: string
+  /** Certificados de colocação do aluno neste ciclo. */
+  certificates?: CertificateView[]
 }
 
 /** Página de resultados como o aluno a vê: o próprio projeto e, no modo aberto, todos os projetos. */
-const StudentResultsView = ({ turmaName, cycleTitle, publication, results, overview, board, audience, onAudienceChange, tab, onTabChange, nav, badge, pdfNote }: StudentResultsViewProps) => {
+const StudentResultsView = ({ turmaName, cycleTitle, publication, results, overview, board, audience, onAudienceChange, tab, onTabChange, nav, badge, pdfNote, certificates = [] }: StudentResultsViewProps) => {
   const action = useAction()
   const hasBoard = board.length > 0
   const hasAudiences = results.some((result) => result.byAudience) || board.some((entry) => entry.byAudience) || Boolean(overview?.byAudience)
@@ -54,6 +58,7 @@ const StudentResultsView = ({ turmaName, cycleTitle, publication, results, overv
         {hasBoard && <Tabs items={[{ id: 'mine', label: 'Meu projeto' }, { id: 'all', label: 'Todos os projetos' }]} active={activeTab} onChange={(id) => onTabChange(id as ResultsTab)} />}
         {activeTab === 'mine' && (
           <>
+            <CertificateList certificates={certificates} />
             {results.length === 0 && <Empty title="Nenhum resultado para você">Você não integra nenhum projeto avaliado neste ciclo.{hasBoard ? ' Veja os resultados da turma em "Todos os projetos".' : ''}</Empty>}
             <PublishedResults
               results={results}

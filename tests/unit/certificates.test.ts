@@ -1,0 +1,146 @@
+import { describe, expect, it } from 'vitest'
+import {
+  CERTIFICATE_CODE_ALPHABET,
+  DEFAULT_SETTINGS,
+  buildPublication,
+  campusLabel,
+  certificatePeriod,
+  certificatePlainText,
+  competitionRanks,
+  formatCertificateCode,
+  generateCertificateCode,
+  isCertificateCode,
+  normalizeCertificateCode,
+  planCertificates,
+  publishedCertificates,
+  signatureLine,
+  validateCertificateSettings,
+  type ProjectReview,
+} from '@avaliaif/shared'
+
+describe('classificação com empates', () => {
+  const items = [
+    { id: 'a', value: 8.5 },
+    { id: 'b', value: 9.001 },
+    { id: 'c', value: 8.504 },
+    { id: 'd', value: 9 },
+    { id: 'e', value: null },
+    { id: 'f', value: 7 },
+  ]
+  it('médias iguais nas duas casas exibidas dividem a posição, e a seguinte pula', () => {
+    const ranks = competitionRanks(items, (item) => item.value, (item) => item.id)
+    expect(Object.fromEntries(ranks)).toEqual({ b: 1, d: 1, a: 3, c: 3, f: 5 })
+    expect(ranks.has('e')).toBe(false)
+  })
+})
+
+describe('código de verificação', () => {
+  it('gera 16 caracteres da base 32 de Crockford, sem I, L, O e U', () => {
+    for (let i = 0; i < 200; i += 1) {
+      const code = generateCertificateCode()
+      expect(isCertificateCode(code)).toBe(true)
+      expect(code).not.toMatch(/[ILOU]/)
+    }
+    expect(CERTIFICATE_CODE_ALPHABET).toHaveLength(32)
+    expect(generateCertificateCode(() => new Uint8Array(16).fill(255))).toBe('ZZZZZZZZZZZZZZZZ')
+  })
+
+  it('aceita o código digitado com hífens, espaços, minúsculas e as letras confundíveis', () => {
+    expect(formatCertificateCode('ABCDEFGHJKMNPQRS')).toBe('ABCD-EFGH-JKMN-PQRS')
+    expect(normalizeCertificateCode(' abcd-efgh jkmn-pqrs ')).toBe('ABCDEFGHJKMNPQRS')
+    expect(normalizeCertificateCode('O0IL-0000-0000-0000')).toBe('0011000000000000')
+    expect(normalizeCertificateCode('ABCD')).toBeNull()
+    expect(normalizeCertificateCode('UUUU-UUUU-UUUU-UUUU')).toBeNull()
+    expect(normalizeCertificateCode('../../classes/x')).toBeNull()
+  })
+})
+
+describe('configuração', () => {
+  it('a publicação grava a configuração só quando ligada', () => {
+    expect(publishedCertificates(DEFAULT_SETTINGS)).toBeNull()
+    expect(publishedCertificates({ certificates: { enabled: false, scope: 'overall', topN: 3 } })).toBeNull()
+    expect(publishedCertificates({ certificates: { enabled: true, scope: 'category', topN: 2 } })).toEqual({ enabled: true, scope: 'category', topN: 2 })
+  })
+
+  it('posição de 1 a 10, só quando ligada', () => {
+    expect(validateCertificateSettings(undefined)).toEqual([])
+    expect(validateCertificateSettings({ enabled: false, scope: 'overall', topN: 0 })).toEqual([])
+    expect(validateCertificateSettings({ enabled: true, scope: 'overall', topN: 11 })).toHaveLength(1)
+    expect(validateCertificateSettings({ enabled: true, scope: 'overall', topN: 1.5 })).toHaveLength(1)
+  })
+})
+
+describe('quem recebe', () => {
+  const results = [
+    { projectId: 'p1', projectTitle: 'Alfa', teamName: 'Equipe A', category: 'Jogos', audienceEmails: ['b@aluno.ifsc.edu.br', 'a@aluno.ifsc.edu.br'], rank: 1, categoryRank: 1 },
+    { projectId: 'p2', projectTitle: 'Beta', teamName: 'Equipe B', category: 'Jogos', audienceEmails: ['c@aluno.ifsc.edu.br'], rank: 2, categoryRank: 2 },
+    { projectId: 'p3', projectTitle: 'Gama', teamName: 'Equipe C', category: 'Sistemas', audienceEmails: ['d@aluno.ifsc.edu.br'], rank: 3, categoryRank: 1 },
+    { projectId: 'p4', projectTitle: 'Delta', teamName: 'Equipe D', audienceEmails: ['e@aluno.ifsc.edu.br'], rank: null, categoryRank: null },
+  ]
+  const members = [
+    { email: 'a@aluno.ifsc.edu.br', name: 'Ana' },
+    { email: 'b@aluno.ifsc.edu.br', name: 'Bruno' },
+    { email: 'c@aluno.ifsc.edu.br', name: '' },
+    { email: 'd@aluno.ifsc.edu.br', name: 'Davi' },
+  ]
+  it('autores dos projetos até a posição, com o nome do cadastro; sem nome, fica de fora e é avisado', () => {
+    const plan = planCertificates(results, members, { scope: 'overall', topN: 2 })
+    expect(plan.recipients.map((item) => [item.projectId, item.holderName, item.rank])).toEqual([['p1', 'Ana', 1], ['p1', 'Bruno', 1]])
+    expect(plan.missingNames).toEqual(['c@aluno.ifsc.edu.br'])
+  })
+
+  it('na categoria, o primeiro de cada categoria', () => {
+    const plan = planCertificates(results, members, { scope: 'category', topN: 1 })
+    expect(plan.recipients.map((item) => [item.projectId, item.category])).toEqual([['p1', 'Jogos'], ['p1', 'Jogos'], ['p3', 'Sistemas']])
+  })
+})
+
+describe('publicação com certificados', () => {
+  const review = (projectId: string, average: number): ProjectReview => ({
+    projectId, title: projectId, teamName: projectId, category: 'Projetos', memberEmails: [`${projectId}@aluno.ifsc.edu.br`],
+    statistics: { average, median: average, min: average, max: average, standardDeviation: 0, validEvaluations: 5 },
+    criterionAverages: {}, distribution: [], weightedScores: [], divergentEvaluationIds: [], feedback: [],
+  } as unknown as ProjectReview)
+  const input = {
+    version: 1, visibility: 'private' as const, showRanking: false, minEvaluations: 3,
+    composition: { enabled: false, peerWeight: 0.4, publishToStudents: false },
+    projects: [review('p1', 8), review('p2', 9), review('p3', 9)], classStatistics: null, classCriterionAverages: {},
+    moderation: {}, staffGrades: {},
+  }
+  it('o resultado de cada equipe leva a posição quando os certificados estão ligados, mesmo sem classificação na turma', () => {
+    const off = buildPublication(input, 'agora')
+    expect(off.results.map((item) => item.rank)).toEqual([null, null, null])
+    const on = buildPublication({ ...input, certificates: { enabled: true, scope: 'overall', topN: 3 } }, 'agora')
+    expect(on.results.map((item) => item.rank)).toEqual([3, 1, 1])
+  })
+})
+
+describe('texto do certificado', () => {
+  const base = {
+    holderName: 'Maria da Silva', rank: 2, scope: 'overall' as const, category: 'Jogos', projectTitle: 'Horta Inteligente',
+    teamName: 'Equipe Verde', cycleTitle: 'Feira de Projetos', className: 'INF 2026.2', subject: 'Programação II', course: 'Técnico em Informática',
+    campus: 'Florianópolis', year: 2026, semester: '2',
+    startAt: new Date('2026-12-01T13:00:00Z'), endAt: new Date('2026-12-07T20:00:00Z'),
+  }
+  it('cita aluno, posição, ciclo, projeto, unidade curricular, período e câmpus', () => {
+    expect(certificatePlainText(base)).toBe(
+      'Certificamos que MARIA DA SILVA obteve o 2º lugar no ciclo de avaliação de projetos “Feira de Projetos”, com o projeto “Horta Inteligente” (Equipe Verde), na unidade curricular Programação II do curso Técnico em Informática, turma INF 2026.2 (2026/2), realizado de 1º de dezembro de 2026 a 7 de dezembro de 2026, no Instituto Federal de Santa Catarina – Câmpus Florianópolis.',
+    )
+  })
+
+  it('na categoria, cita a categoria; sem repetir turma igual à disciplina nem equipe igual ao projeto', () => {
+    const text = certificatePlainText({ ...base, scope: 'category', className: 'Programação II', teamName: 'Horta Inteligente', campus: 'Câmpus São José' })
+    expect(text).toContain('2º lugar na categoria Jogos')
+    expect(text).not.toContain('turma')
+    expect(text).not.toContain('(equipe')
+    expect(text).toMatch(/Câmpus São José\.$/)
+  })
+
+  it('datas no fuso de Brasília, câmpus e assinatura', () => {
+    const day = new Date('2026-12-07T23:30:00Z')
+    expect(certificatePeriod(day, new Date('2026-12-07T12:00:00Z'))).toBe('em 7 de dezembro de 2026')
+    expect(campusLabel('campus Gaspar')).toBe('Câmpus Gaspar')
+    expect(campusLabel('')).toBe('')
+    expect(signatureLine({ name: 'Ana Souza', role: 'Professora', signedAt: day })).toBe('Assinado eletronicamente por Ana Souza, Professora, em 07/12/2026, às 20h30.')
+  })
+})

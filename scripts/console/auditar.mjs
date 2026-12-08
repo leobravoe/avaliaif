@@ -23,7 +23,7 @@ const BASE_PATH = new URL(BASE).pathname.replace(/\/$/, '')
 const ACCOUNTS = ['prof@ifsc.edu.br', 'aluno01@aluno.ifsc.edu.br', 'fora01@aluno.ifsc.edu.br']
 const MAX_PAGES = Number(process.env.AUDIT_MAX_PAGES ?? 40)
 // Botões que gravam ou saem: ficam de fora para a varredura não mudar os dados nem a sessão.
-const SKIP = /^ajuda:|sair|excluir|remover|apagar|arquivar|publicar|encerrar|abrir|revogar|deixar|enviar|salvar|confirmar|importar|dispensar|imprimir|baixar|exportar|duplicar|criar|registrar|reabrir|voltar a editar|limpar|cobrar|sortear|liberar|bloquear|aceitar|recusar|cancelar pedido/i
+const SKIP = /^ajuda:|sair|excluir|remover|apagar|arquivar|publicar|encerrar|abrir|revogar|deixar|enviar|salvar|confirmar|importar|dispensar|imprimir|baixar|exportar|duplicar|criar|registrar|reabrir|voltar a editar|limpar|cobrar|sortear|liberar|bloquear|aceitar|recusar|cancelar pedido|assinar|emitir/i
 // Mensagens do ambiente de desenvolvimento, que não existem no site publicado.
 const DEV_NOISE = /\[vite\]|React DevTools|Download the React DevTools/
 
@@ -163,6 +163,13 @@ const audit = async (browser, email) => {
         if (now !== path) { enqueue(now); await visit(ORIGIN + path); await page.waitForTimeout(1200) }
       } catch { /* botão que sumiu ao reabrir a página */ }
     }
+  }
+  // Validação pública de certificados: formato inválido, código inexistente e a página vazia.
+  for (const query of ['', '?codigo=123', '?codigo=0000-0000-0000-0000']) {
+    where = `/validar${query}`
+    await visit(`${BASE}/validar${query}`)
+    await page.waitForTimeout(1500)
+    await checkFields(page, `${email} ${where}`)
   }
   if (email.endsWith('@ifsc.edu.br') && !email.includes('@aluno.')) {
     where = 'ajuda dentro de "Novo ciclo"'

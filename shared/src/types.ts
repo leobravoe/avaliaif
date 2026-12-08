@@ -135,6 +135,18 @@ interface CycleSettings {
    * projeto quando o servidor indicar (depois da apresentação). Ausente = `all`.
    */
   projectRelease?: ProjectReleaseMode
+  /** Certificados de colocação emitidos depois da publicação (DECISIONS, 07/12/2026). Ausente = desligado. */
+  certificates?: CertificateSettings
+}
+
+/** Escopo da colocação no certificado: a posição geral ou a posição dentro da categoria do projeto. */
+type CertificateScope = 'overall' | 'category'
+
+interface CertificateSettings {
+  enabled: boolean
+  scope: CertificateScope
+  /** Recebem certificado os projetos colocados de 1 até este número (com empates, todos os empatados). */
+  topN: number
 }
 
 interface CycleCounters {
@@ -173,6 +185,8 @@ interface CycleDoc<T = TimestampLike> {
   publishedAt: T | null
   activePublicationId: string | null
   publicationVersion: number
+  /** Emissão de certificados válida da publicação ativa (`certificateIssues/{id}`). Ausente ou null = nenhuma. */
+  certificateIssueId?: string | null
   createdAt: T
   updatedAt: T
 }
@@ -339,6 +353,8 @@ interface PublicationDoc<T = TimestampLike> {
   completedAt: T | null
   endedAt: T | null
   endReason: string | null
+  /** Configuração dos certificados no momento da publicação; null ou ausente = sem certificados. */
+  certificates?: CertificateSettings | null
 }
 
 interface AcademicGrade {
@@ -373,6 +389,12 @@ interface PublishedProjectResult<T = TimestampLike> extends AudienceResult {
   /** Recortes por público; presente quando o ciclo aceita votos do público geral. */
   byAudience?: Partial<Record<EvaluationAudience, AudienceResult>> | null
   academic: AcademicGrade | null
+  /**
+   * Posição geral e na categoria, gravadas quando a classificação ou os certificados estão ligados.
+   * Ausentes nas publicações anteriores a 07/12/2026.
+   */
+  rank?: number | null
+  categoryRank?: number | null
   createdAt: T
 }
 
@@ -477,6 +499,8 @@ export type {
   RubricBand,
   AcademicComposition,
   CycleSettings,
+  CertificateScope,
+  CertificateSettings,
   CycleCounters,
   CycleDoc,
   CycleReleaseDoc,

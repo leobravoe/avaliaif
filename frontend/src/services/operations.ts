@@ -29,6 +29,10 @@ import {
 } from 'firebase/firestore'
 import {
   type AssignmentDoc,
+  type CertificateDoc,
+  type CertificateHolderDoc,
+  type CertificateIssueDoc,
+  type CertificateSettings,
   type ClassDirectoryDoc,
   type ClassDoc,
   type Criterion,
@@ -70,6 +74,13 @@ import {
   PROJECTS_PER_RULES_BATCH,
   WRITE_BATCH_LIMIT,
   buildPublication,
+  CERTIFICATES_PER_RULES_BATCH,
+  MAX_CERTIFICATE_SIGNATURES,
+  MIN_CERTIFICATE_REASON,
+  generateCertificateCode,
+  isCertificateCode,
+  planCertificates,
+  publishedCertificates,
   chunk,
   chunkByKey,
   computeReviewByAudience,
@@ -1046,6 +1057,8 @@ interface VisibilityInput {
   resultsVisibility: CycleSettings['resultsVisibility']
   showRanking: boolean
   showOtherComments: boolean
+  /** Certificados de colocação; mudam junto com a visibilidade e valem na próxima publicação. */
+  certificates?: CertificateSettings
 }
 
 /**
@@ -1456,6 +1469,7 @@ const publishResults = async (db: Firestore, actor: Actor, classId: string, cycl
     completedAt: null,
     endedAt: null,
     endReason: null,
+    certificates: publishedCertificates(cycle.settings),
   })
 
   const built = buildPublication(
@@ -1463,6 +1477,7 @@ const publishResults = async (db: Firestore, actor: Actor, classId: string, cycl
       version,
       visibility: cycle.settings.resultsVisibility,
       showRanking: cycle.settings.showRanking,
+      certificates: publishedCertificates(cycle.settings),
       showOtherComments: cycle.settings.showOtherComments ?? true,
       minEvaluations: cycle.settings.minEvaluationsForDisclosure,
       composition: cycle.settings.academicComposition,
@@ -1501,6 +1516,10 @@ const publishResults = async (db: Firestore, actor: Actor, classId: string, cycl
       endReason: options.reason.trim(),
     })
   }
+  // A emissão de certificados pertence à versão substituída: é revogada antes da troca (as regras exigem).
+  if (republish && cycle.certificateIssueId) {
+    await revokeCertificateIssue(db, actor, classId, cycleId, `Publicação substituída pela versão ${version}: ${options.reason.trim()}`)
+  }
   batch.update(cycleRef(db, classId, cycleId), {
     status: 'published',
     activePublicationId: publication.id,
@@ -1518,6 +1537,8 @@ const revokePublication = async (db: Firestore, actor: Actor, classId: string, c
   if (reason.trim().length < 5) throw new OperationError('Justifique a revogação.')
   const cycle = await getCycle(db, classId, cycleId)
   if (cycle.status !== 'published' || !cycle.activePublicationId) throw new OperationError('Não há publicação ativa.')
+  // Os certificados da versão revogada deixam de valer antes (as regras exigem).
+  if (cycle.certificateIssueId) await revokeCertificateIssue(db, actor, classId, cycleId, `Publicação revogada: ${reason.trim()}`)
   const audit = auditRef(db, classId)
   const batch = writeBatch(db)
   batch.set(audit, auditData(actor, 'cycle.revoke', cycleId, cycle.activePublicationId, reason.trim()))
@@ -1570,6 +1591,247 @@ const loadPublishedResults = async (db: Firestore, actor: Actor | null, classId:
         .sort((a, b) => (a.rank ?? 99) - (b.rank ?? 99) || a.projectTitle.localeCompare(b.projectTitle, 'pt-BR'))
     : []
   return { publication: pub, results, overview, board }
+}
+
+
+// ---------------------------------------------------------------- Certificados de colocação
+
+const issueRef = (db: Firestore, issueId: string) => doc(db, 'certificateIssues', issueId)
+const certificateRef = (db: Firestore, code: string) => doc(db, 'certificates', code)
+const holderRef = (db: Firestore, classId: string, cycleId: string, code: string) => doc(db, 'classes', classId, 'cycles', cycleId, 'certificateHolders', code)
+
+/** Revogação da emissão dentro de um lote que também tira o apontamento do ciclo. */
+function revokeIssueIn(batch: ReturnType<typeof writeBatch>, db: Firestore, issueId: string, reason: string) {
+  batch.update(issueRef(db, issueId), {
+    status: 'revoked',
+    revokedAt: serverTimestamp(),
+    revokedReason: reason.slice(0, 1000),
+    updatedAt: serverTimestamp(),
+  })
+}
+
+interface CertificateSigner {
+  /** Nome da conta Google de quem assina; as regras o conferem com o token. */
+  name: string
+  /** Cargo ou função que aparece no certificado. */
+  role: string
+}
+
+const signatureData = (actor: Actor, signer: CertificateSigner) => ({
+  email: normalizeEmail(actor.email),
+  name: signer.name,
+  role: signer.role.trim(),
+  signedAt: serverTimestamp(),
+})
+
+const checkSigner = (signer: CertificateSigner) => {
+  if (!signer.name.trim()) throw new OperationError('Sua conta Google não tem nome; o certificado precisa do nome de quem assina.')
+  if (signer.role.trim().length < 2 || signer.role.trim().length > 120) throw new OperationError('Informe o cargo ou a função que aparece abaixo da assinatura (2 a 120 caracteres).')
+}
+
+type HolderEntry = WithId<CertificateHolderDoc<Timestamp>>
+
+const listHolders = async (db: Firestore, classId: string, cycleId: string, issueId: string) => {
+  const snapshot = await getDocs(query(cycleCollection(db, classId, cycleId, 'certificateHolders'), where('issueId', '==', issueId)))
+  return snapshot.docs.map((item) => withId<CertificateHolderDoc<Timestamp>>(item))
+}
+
+interface IssueOutcome {
+  issueId: string
+  created: number
+  /** Certificados que já existiam (emissão retomada). */
+  existing: number
+  /** Autores sem nome no cadastro da turma; ficam sem certificado até o nome ser preenchido. */
+  missingNames: string[]
+}
+
+/**
+ * Assina e emite os certificados da publicação ativa. A primeira chamada grava a emissão assinada,
+ * o apontamento do ciclo e a auditoria num só lote; depois grava cada certificado com a ligação
+ * privada ao aluno. Repetir a chamada retoma uma emissão interrompida e cria só os que faltam (por
+ * exemplo, depois de preencher um nome no cadastro).
+ */
+const issueCertificates = async (db: Firestore, actor: Actor, classId: string, cycleId: string, signer: CertificateSigner): Promise<IssueOutcome> => {
+  const [turma, cycle] = await Promise.all([getClass(db, classId), getCycle(db, classId, cycleId)])
+  if (cycle.status !== 'published' || !cycle.activePublicationId) throw new OperationError('Publique os resultados antes de emitir os certificados.')
+  const publicationRef = doc(cycleCollection(db, classId, cycleId, 'publications'), cycle.activePublicationId)
+  const publication = await getDoc(publicationRef)
+  if (!publication.exists()) throw new OperationError('Publicação não encontrada.')
+  const pub = publication.data() as PublicationDoc<Timestamp>
+  if (!pub.certificates?.enabled) {
+    throw new OperationError('A versão publicada não tem certificados. Ligue os certificados em "Visibilidade dos resultados" e republique.')
+  }
+  const [results, members] = await Promise.all([
+    getDocs(collection(publicationRef, 'results')).then((snapshot) => snapshot.docs.map((item) => item.data() as PublishedProjectResult<Timestamp>)),
+    listMembers(db, classId),
+  ])
+  const plan = planCertificates(results, members, pub.certificates)
+  if (plan.recipients.length === 0 && plan.missingNames.length === 0) {
+    throw new OperationError(results.some((result) => result.rank === undefined)
+      ? 'A versão publicada não traz as posições dos projetos. Republique os resultados para emitir os certificados.'
+      : 'Nenhum projeto ficou nas posições certificadas.')
+  }
+
+  let issueId = cycle.certificateIssueId ?? null
+  if (!issueId) {
+    checkSigner(signer)
+    const issue = doc(collection(db, 'certificateIssues'))
+    const audit = auditRef(db, classId)
+    const batch = writeBatch(db)
+    batch.set(issue, {
+      classId,
+      cycleId,
+      publicationId: cycle.activePublicationId,
+      version: pub.version,
+      cycleTitle: cycle.title,
+      className: turma.name,
+      subject: turma.subject,
+      course: turma.course,
+      campus: turma.campus,
+      year: turma.year,
+      semester: turma.semester,
+      startAt: cycle.startAt,
+      endAt: cycle.endAt,
+      scope: pub.certificates.scope,
+      topN: pub.certificates.topN,
+      signatures: { [actor.uid]: signatureData(actor, signer) },
+      status: 'valid',
+      createdBy: actor.uid,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+      revokedAt: null,
+      revokedReason: null,
+    })
+    batch.set(audit, auditData(actor, 'certificates.issue', cycleId, issue.id, `${plan.recipients.length} certificado(s) da versão ${pub.version}`))
+    batch.update(cycleRef(db, classId, cycleId), { certificateIssueId: issue.id, lastAuditId: audit.id, updatedAt: serverTimestamp() })
+    await batch.commit()
+    issueId = issue.id
+  }
+
+  const holders = await listHolders(db, classId, cycleId, issueId)
+  const done = new Set(holders.map((holder) => `${holder.projectId}__${holder.email}`))
+  const pending = plan.recipients.filter((recipient) => !done.has(`${recipient.projectId}__${recipient.email}`))
+  for (const part of chunk(pending, CERTIFICATES_PER_RULES_BATCH)) {
+    const batch = writeBatch(db)
+    for (const recipient of part) {
+      const code = generateCertificateCode()
+      batch.set(certificateRef(db, code), {
+        issueId,
+        projectId: recipient.projectId,
+        holderName: recipient.holderName,
+        projectTitle: recipient.projectTitle,
+        teamName: recipient.teamName,
+        category: recipient.category,
+        rank: recipient.rank,
+        status: 'valid',
+        createdAt: serverTimestamp(),
+        revokedAt: null,
+        revokedReason: null,
+      })
+      batch.set(holderRef(db, classId, cycleId, code), {
+        code,
+        issueId,
+        projectId: recipient.projectId,
+        email: recipient.email,
+        holderName: recipient.holderName,
+        rank: recipient.rank,
+        createdAt: serverTimestamp(),
+      })
+    }
+    await batch.commit()
+  }
+  return { issueId, created: pending.length, existing: plan.recipients.length - pending.length, missingNames: plan.missingNames }
+}
+
+/** Outro servidor da turma acrescenta a própria assinatura à emissão (até 3). */
+const coSignCertificates = async (db: Firestore, actor: Actor, issueId: string, signer: CertificateSigner) => {
+  checkSigner(signer)
+  await runTransaction(db, async (transaction) => {
+    const snapshot = await transaction.get(issueRef(db, issueId))
+    if (!snapshot.exists()) throw new OperationError('Emissão não encontrada.')
+    const issue = snapshot.data() as CertificateIssueDoc<Timestamp>
+    if (issue.status !== 'valid') throw new OperationError('Esta emissão foi revogada.')
+    if (Object.hasOwn(issue.signatures, actor.uid)) throw new OperationError('Você já assinou esta emissão.')
+    if (Object.keys(issue.signatures).length >= MAX_CERTIFICATE_SIGNATURES) throw new OperationError(`A emissão já tem ${MAX_CERTIFICATE_SIGNATURES} assinaturas.`)
+    transaction.update(issueRef(db, issueId), {
+      [`signatures.${actor.uid}`]: signatureData(actor, signer),
+      updatedAt: serverTimestamp(),
+    })
+  })
+}
+
+/** Revoga a emissão inteira: todos os certificados dela passam a constar como revogados na validação. */
+const revokeCertificateIssue = async (db: Firestore, actor: Actor, classId: string, cycleId: string, reason: string) => {
+  if (reason.trim().length < MIN_CERTIFICATE_REASON) throw new OperationError('Justifique a revogação dos certificados.')
+  const cycle = await getCycle(db, classId, cycleId)
+  if (!cycle.certificateIssueId) throw new OperationError('Não há certificados emitidos neste ciclo.')
+  const audit = auditRef(db, classId)
+  const batch = writeBatch(db)
+  revokeIssueIn(batch, db, cycle.certificateIssueId, reason.trim())
+  batch.set(audit, auditData(actor, 'certificates.revoke', cycleId, cycle.certificateIssueId, reason.trim()))
+  batch.update(cycleRef(db, classId, cycleId), { certificateIssueId: null, lastAuditId: audit.id, updatedAt: serverTimestamp() })
+  await batch.commit()
+}
+
+/** Revoga um certificado (ex.: nome corrigido no cadastro); os demais da emissão continuam valendo. */
+const revokeCertificate = async (db: Firestore, code: string, reason: string) => {
+  if (reason.trim().length < MIN_CERTIFICATE_REASON) throw new OperationError('Justifique a revogação do certificado.')
+  await updateDoc(certificateRef(db, code), { status: 'revoked', revokedAt: serverTimestamp(), revokedReason: reason.trim() })
+}
+
+interface CertificateEntry {
+  code: string
+  certificate: CertificateDoc<Timestamp>
+  issue: WithId<CertificateIssueDoc<Timestamp>>
+}
+
+interface CycleCertificates {
+  issue: WithId<CertificateIssueDoc<Timestamp>> | null
+  items: Array<{ holder: HolderEntry; certificate: CertificateDoc<Timestamp> | null }>
+}
+
+const getIssue = async (db: Firestore, issueId: string) => {
+  const snapshot = await getDoc(issueRef(db, issueId))
+  return snapshot.exists() ? { ...(snapshot.data() as CertificateIssueDoc<Timestamp>), id: snapshot.id } : null
+}
+
+/** Emissão válida do ciclo e os certificados dela, para a tela do servidor. */
+const listCycleCertificates = async (db: Firestore, classId: string, cycleId: string, issueId: string | null | undefined): Promise<CycleCertificates> => {
+  if (!issueId) return { issue: null, items: [] }
+  const [issue, holders] = await Promise.all([getIssue(db, issueId), listHolders(db, classId, cycleId, issueId)])
+  const certificates = await Promise.all(holders.map((holder) => getDoc(certificateRef(db, holder.code))))
+  const items = holders
+    .map((holder, index) => ({ holder, certificate: certificates[index]!.exists() ? (certificates[index]!.data() as CertificateDoc<Timestamp>) : null }))
+    .sort((a, b) => a.holder.rank - b.holder.rank || a.holder.holderName.localeCompare(b.holder.holderName, 'pt-BR'))
+  return { issue, items }
+}
+
+/** Certificados do próprio aluno no ciclo (de qualquer emissão; a validade vem da emissão e do certificado). */
+const listMyCertificates = async (db: Firestore, actor: Actor, classId: string, cycleId: string): Promise<CertificateEntry[]> => {
+  const snapshot = await getDocs(query(cycleCollection(db, classId, cycleId, 'certificateHolders'), where('email', '==', normalizeEmail(actor.email))))
+  const holders = snapshot.docs.map((item) => item.data() as CertificateHolderDoc<Timestamp>)
+  const issues = new Map<string, WithId<CertificateIssueDoc<Timestamp>> | null>()
+  for (const issueId of new Set(holders.map((holder) => holder.issueId))) issues.set(issueId, await getIssue(db, issueId))
+  const entries: CertificateEntry[] = []
+  for (const holder of holders) {
+    const issue = issues.get(holder.issueId)
+    const certificate = await getDoc(certificateRef(db, holder.code))
+    if (issue && certificate.exists()) entries.push({ code: holder.code, certificate: certificate.data() as CertificateDoc<Timestamp>, issue })
+  }
+  // Válidos primeiro, depois pela posição.
+  return entries.sort((a, b) => Number(isCertificateValid(b)) - Number(isCertificateValid(a)) || a.certificate.rank - b.certificate.rank)
+}
+
+const isCertificateValid = (entry: Pick<CertificateEntry, 'certificate' | 'issue'>) => entry.certificate.status === 'valid' && entry.issue.status === 'valid'
+
+/** Validação pública, sem login: o certificado pelo código e a emissão que ele cita. */
+const getCertificateForValidation = async (db: Firestore, code: string): Promise<CertificateEntry | null> => {
+  if (!isCertificateCode(code)) return null
+  const certificate = await getDoc(certificateRef(db, code))
+  if (!certificate.exists()) return null
+  const data = certificate.data() as CertificateDoc<Timestamp>
+  const issue = await getIssue(db, data.issueId)
+  return issue ? { code, certificate: data, issue } : null
 }
 
 // ---------------------------------------------------------------- Modelos
@@ -1669,5 +1931,13 @@ export {
   listTemplates,
   saveTemplate,
   deleteTemplate,
+  issueCertificates,
+  coSignCertificates,
+  revokeCertificateIssue,
+  revokeCertificate,
+  listCycleCertificates,
+  listMyCertificates,
+  isCertificateValid,
+  getCertificateForValidation,
 }
-export type { VisibilityInput, Actor, WithId, ProjectImportItem, ClassInput, CycleConfigInput, ProjectInput, EvaluationInput, ImportSummary }
+export type { CertificateSigner, IssueOutcome, CertificateEntry, CycleCertificates, VisibilityInput, Actor, WithId, ProjectImportItem, ClassInput, CycleConfigInput, ProjectInput, EvaluationInput, ImportSummary }
