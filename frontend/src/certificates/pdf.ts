@@ -14,7 +14,6 @@ type Rgb = [number, number, number]
 /** Verde e vermelho da marca IFSC (amostrados do arquivo oficial da marca). */
 const IFSC_GREEN: Rgb = [53, 152, 48]
 const GREEN_DARK: Rgb = [38, 118, 35]
-const GREEN_LIGHT: Rgb = [92, 178, 84]
 const INK: Rgb = [33, 37, 41]
 const MUTED: Rgb = [100, 108, 116]
 const REVOKED: Rgb = [201, 12, 15]
@@ -35,31 +34,10 @@ const dataUrlOf = async (url: string): Promise<string> => {
   })
 }
 
-/** Gerador determinístico (o mesmo código desenha sempre a mesma faixa). */
-const seeded = (seed: string) => {
-  let state = [...seed].reduce((sum, char) => (sum * 31 + char.charCodeAt(0)) >>> 0, 7)
-  return () => {
-    state = (state * 1664525 + 1013904223) >>> 0
-    return state / 2 ** 32
-  }
-}
-
-/** Faixa lateral: o verde da marca com quadrados que lembram o símbolo do IF, mais densos no alto. */
-const drawBand = (pdf: JsPDF, code: string) => {
+/** Faixa lateral no verde da marca. */
+const drawBand = (pdf: JsPDF) => {
   pdf.setFillColor(...IFSC_GREEN)
   pdf.rect(0, 0, BAND, PAGE.height, 'F')
-  const random = seeded(code)
-  const size = 9
-  const gap = 2.2
-  for (let row = 0; row * (size + gap) < 128; row++) {
-    for (let col = 0; col * (size + gap) < BAND; col++) {
-      const chance = 0.62 - row * 0.05
-      const roll = random()
-      if (roll > chance) continue
-      pdf.setFillColor(...(random() < 0.55 ? GREEN_LIGHT : GREEN_DARK))
-      pdf.roundedRect(3 + col * (size + gap), 4 + row * (size + gap), size, size, 1.1, 1.1, 'F')
-    }
-  }
   // Faixa fina à direita, como nos certificados do IFSC.
   pdf.setFillColor(...IFSC_GREEN)
   pdf.rect(PAGE.width - 7, 0, 7, PAGE.height, 'F')
@@ -236,7 +214,7 @@ const buildCertificatePdf = async (view: CertificateView): Promise<JsPDF> => {
     subject: `${view.issue.cycleTitle} · código ${formatCertificateCode(view.code)}`,
     creator: 'AvaliaIF',
   })
-  drawBand(pdf, view.code)
+  drawBand(pdf)
   drawLogo(pdf, logo, view.issue.campus)
 
   const center = (MAIN.left + MAIN.right) / 2
