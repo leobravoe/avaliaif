@@ -33,6 +33,12 @@ interface CertificateView {
 
 const toDate = (value: { toDate(): Date } | null | undefined): Date => value?.toDate?.() ?? new Date()
 
+/** Posição do e-mail na lista de assinantes (fora dela, no fim). */
+const signerIndex = (signers: string[] | undefined, email: string) => {
+  const index = signers?.indexOf(email.trim().toLowerCase()) ?? -1
+  return index < 0 ? Number.MAX_SAFE_INTEGER : index
+}
+
 const certificateView = ({ code, certificate, issue }: CertificateEntry): CertificateView => ({
   code,
   holderName: certificate.holderName,
@@ -55,10 +61,10 @@ const certificateView = ({ code, certificate, issue }: CertificateEntry): Certif
     endAt: toDate(issue.endAt),
     scope: issue.scope,
     createdAt: toDate(issue.createdAt),
-    // Ordem das assinaturas: quem assinou primeiro.
+    // Ordem das assinaturas: a da lista de assinantes escolhida; sem ela, quem assinou primeiro.
     signatures: Object.values(issue.signatures)
       .map((signature) => ({ name: signature.name, role: signature.role, email: signature.email, signedAt: toDate(signature.signedAt) }))
-      .sort((a, b) => a.signedAt.getTime() - b.signedAt.getTime()),
+      .sort((a, b) => signerIndex(issue.signers, a.email) - signerIndex(issue.signers, b.email) || a.signedAt.getTime() - b.signedAt.getTime()),
   },
 })
 

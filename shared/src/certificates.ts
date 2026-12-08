@@ -191,12 +191,55 @@ interface CertificateIssueDoc<T = TimestampLike> {
    * lista). A ordem de exibição é a do horário da assinatura.
    */
   signatures: Record<string, CertificateSignature<T>>
+  /**
+   * Servidores escolhidos para assinar (e-mails, de 1 a 3). Só eles assinam e aparecem no PDF.
+   * Ausente nas emissões feitas antes da escolha de assinantes (07/12/2026): qualquer servidor da turma assina, até 3.
+   */
+  signers?: string[]
+  /** Último registro de auditoria `certificates.signers` (troca de assinantes). */
+  signersAuditId?: string
   status: 'valid' | 'revoked'
   createdBy: string
   createdAt: T
   updatedAt: T
   revokedAt: T | null
   revokedReason: string | null
+}
+
+/** Servidores da turma que podem assinar: o responsável e os co-servidores, sem repetição. */
+const classServers = (turma: { ownerEmail: string; editorEmails?: string[] }): string[] =>
+  [...new Set([turma.ownerEmail, ...(turma.editorEmails ?? [])].map((email) => email.trim().toLowerCase()).filter(Boolean))]
+
+/** Confere a lista de assinantes escolhida: de 1 a 3 servidores da turma, sem repetição. */
+const validateCertificateSigners = (signers: string[], servers: string[]): string[] => {
+  const errors: string[] = []
+  if (signers.length < 1) errors.push('Escolha ao menos um servidor para assinar.')
+  if (signers.length > MAX_CERTIFICATE_SIGNATURES) errors.push(`Escolha no máximo ${MAX_CERTIFICATE_SIGNATURES} servidores para assinar.`)
+  if (new Set(signers).size !== signers.length) errors.push('Há servidor repetido na lista de assinantes.')
+  if (signers.some((email) => !servers.includes(email))) errors.push('Só o responsável e os co-servidores da turma podem assinar.')
+  return errors
+}
+
+interface SignerStatus {
+  email: string
+  /** Assinatura feita, ou null se pendente. */
+  signature: { name: string; role: string; signedAt: Date | null } | null
+}
+
+/**
+ * Situação de cada assinante da emissão. Com assinantes escolhidos, a ordem é a da lista; sem eles
+ * (emissões antigas), só quem já assinou, na ordem do horário.
+ */
+const signerStatuses = <T extends { toDate(): Date }>(issue: Pick<CertificateIssueDoc<T>, 'signatures' | 'signers'>): SignerStatus[] => {
+  const byEmail = new Map(Object.values(issue.signatures).map((signature) => [signature.email.toLowerCase(), signature]))
+  const toStatus = (email: string): SignerStatus => {
+    const signature = byEmail.get(email.toLowerCase())
+    return { email, signature: signature ? { name: signature.name, role: signature.role, signedAt: signature.signedAt?.toDate?.() ?? null } : null }
+  }
+  if (issue.signers) return issue.signers.map(toStatus)
+  return Object.values(issue.signatures)
+    .sort((a, b) => (a.signedAt?.toDate?.().getTime() ?? 0) - (b.signedAt?.toDate?.().getTime() ?? 0))
+    .map((signature) => toStatus(signature.email))
 }
 
 /** Certificado (`certificates/{código}`), lido por qualquer pessoa com o código. Sem e-mail. */
@@ -318,6 +361,9 @@ const signatureLine = (signature: { name: string; role: string; signedAt: Date }
 export {
   MAX_CERTIFICATE_TOP_N,
   MAX_CERTIFICATE_SIGNATURES,
+  classServers,
+  validateCertificateSigners,
+  signerStatuses,
   CERTIFICATES_PER_RULES_BATCH,
   MIN_CERTIFICATE_REASON,
   DEFAULT_CERTIFICATE_SETTINGS,
@@ -351,6 +397,7 @@ export type {
   CertificatePlan,
   CertificateSignature,
   CertificateIssueDoc,
+  SignerStatus,
   CertificateDoc,
   CertificateHolderDoc,
   CertificateTextInput,

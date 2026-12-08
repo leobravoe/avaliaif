@@ -392,6 +392,15 @@ Os campos, cards, indicadores e modais com regra não óbvia ganham um botão "?
 - **Textos por área, perto das telas:** os tópicos ficam em `frontend/src/help/` (ciclo, turma, aluno) e cada página importa os seus, então os textos vão para o chunk dela e não para o do login. Números e padrões vêm das constantes de `shared`; nomes e resumos das visibilidades passaram a `VISIBILITY_LABELS` e `VISIBILITY_SUMMARIES`, antes repetidos em quatro arquivos. O teste `help.test.ts` exige texto, títulos únicos, relacionados existentes, nenhum e-mail ou valor quebrado e o uso de cada tópico em alguma tela.
 - **Sem custo de cota:** os textos são estáticos; abrir a ajuda não lê nem grava no Firestore.
 
+## 07/12/2026 — Assinantes dos certificados escolhidos na emissão, até 3
+
+Quem emite escolhe de 1 a 3 servidores da turma (responsável e co-servidores) para assinar, incluindo a si mesmo. Motivo: o certificado deve trazer quem de fato orientou a turma, e o controle de quem aparece fica com quem emite, não com qualquer co-servidor. O limite de 3 mantém as assinaturas legíveis no A4 paisagem, conferido pelo teste de sobreposição do PDF. Consequências:
+
+- **Só os escolhidos assinam:** as regras recusam a coassinatura de quem não está em `signers`. O PDF mostra só as assinaturas feitas, na ordem da lista; uma assinatura pendente não aparece.
+- **Troca da lista:** o responsável pela turma ou quem emitiu pode mudar os assinantes, com auditoria `certificates.signers` (motivo opcional). Desmarcar quem já assinou retira a assinatura dos PDFs baixados dali em diante; a troca nunca acrescenta assinatura de outra pessoa.
+- **Compatibilidade:** emissões anteriores, sem `signers`, continuam aceitando qualquer servidor da turma, até 3.
+- **Pendências visíveis:** Minhas turmas e o ciclo avisam o servidor que tem certificados aguardando a assinatura dele. O cargo digitado fica guardado no navegador para a próxima assinatura.
+
 ## 07/12/2026 — Certificados de colocação gerados no navegador e validados no site
 
 Os ciclos podem emitir certificados aos autores dos projetos mais bem colocados (geral ou por categoria, até a posição escolhida, de 1 a 10). Motivo: reconhecer o desempenho sem sair do plano Spark. Não há Cloud Functions, Storage nem chave privada no servidor. O modelo visual segue os certificados do IFSC (faixa verde com a marca, título, texto, local e data, assinaturas) e a regra da instituição de conferir a autenticidade por endereço e código. Consequências:

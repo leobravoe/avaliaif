@@ -1,5 +1,5 @@
 import { assertFails, assertSucceeds, type RulesTestEnvironment } from '@firebase/rules-unit-testing'
-import { type Firestore, collection, doc, getDoc, getDocs, serverTimestamp, setDoc, updateDoc, writeBatch } from 'firebase/firestore'
+import { type Firestore, collection, deleteField, doc, getDoc, getDocs, serverTimestamp, setDoc, updateDoc, writeBatch } from 'firebase/firestore'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { DEFAULT_CRITERIA, DEFAULT_RUBRIC, DEFAULT_SETTINGS, type CertificateSettings, generateCertificateCode } from '@avaliaif/shared'
 import {
@@ -18,6 +18,7 @@ import {
   revokePublication,
   saveEvaluation,
   setClassEditors,
+  updateCertificateSigners,
   updateCycleConfig,
 } from '../../frontend/src/services/operations.ts'
 import { type Person, fullScores, person, seedClass, setupEnvironment, studentEmail, teams } from './helpers.ts'
@@ -217,7 +218,7 @@ describe('certificados de colocação', () => {
   it('coassinatura de co-servidor, uma vez por pessoa e com o nome do token', async () => {
     const { classId, cycleId } = await publishedCycle()
     await setClassEditors(staff.db, staff, classId, [coStaff.email])
-    const { issueId } = await issueCertificates(staff.db, staff, classId, cycleId, signer)
+    const { issueId } = await issueCertificates(staff.db, staff, classId, cycleId, signer, [staff.email, coStaff.email])
     await expect(coSignCertificates(staff.db, staff, issueId, signer)).rejects.toThrow(/já assinou/)
     await assertFails(updateDoc(doc(coStaff.db, 'certificateIssues', issueId), {
       [`signatures.${coStaff.uid}`]: { email: coStaff.email, name: 'Nome inventado', role: 'Coordenador', signedAt: serverTimestamp() }, updatedAt: serverTimestamp(),
@@ -282,5 +283,108 @@ describe('certificados de colocação', () => {
     await assertFails(updateDoc(doc(student(1).db, 'certificateIssues', again.issueId), {
       status: 'revoked', revokedAt: serverTimestamp(), revokedReason: 'Tentativa do aluno', updatedAt: serverTimestamp(),
     }))
+  })
+
+  describe('assinantes escolhidos', () => {
+    const third = () => person(env, 'staff4', 'coprof2@ifsc.edu.br', { name: 'Co-servidora Fictícia' })
+    const names: Record<string, string> = { staff3: 'Coordenador Fictício', staff4: 'Co-servidora Fictícia', staff5: 'Quarta Pessoa' }
+    const signAs = (who: Person, issueId: string, name = names[who.uid] ?? '') => updateDoc(doc(who.db, 'certificateIssues', issueId), {
+      [`signatures.${who.uid}`]: { email: who.email, name, role: 'Coordenação do curso', signedAt: serverTimestamp() }, updatedAt: serverTimestamp(),
+    })
+
+    it('só os servidores escolhidos assinam; a lista tem de 1 a 3 servidores da turma e inclui quem emite', async () => {
+      const { classId, cycleId } = await publishedCycle()
+      const other = third()
+      await setClassEditors(staff.db, staff, classId, [coStaff.email, other.email])
+      await expect(issueCertificates(staff.db, staff, classId, cycleId, signer, [coStaff.email])).rejects.toThrow(/Quem emite/)
+      await expect(issueCertificates(staff.db, staff, classId, cycleId, signer, [staff.email, 'fora@ifsc.edu.br'])).rejects.toThrow(/co-servidores/)
+      await expect(issueCertificates(staff.db, staff, classId, cycleId, signer, [staff.email, coStaff.email, other.email, 'x@ifsc.edu.br'])).rejects.toThrow(/no máximo 3/)
+      const { issueId } = await issueCertificates(staff.db, staff, classId, cycleId, signer, [staff.email, coStaff.email])
+      // Co-servidora fora da lista: recusada na operação e nas regras.
+      await expect(coSignCertificates(other.db, other, issueId, { name: 'Co-servidora Fictícia', role: 'Coordenação' })).rejects.toThrow(/escolhidos/)
+      await assertFails(signAs(other, issueId))
+      // Escolhido assina; ninguém assina pelo uid de outro.
+      await assertFails(updateDoc(doc(other.db, 'certificateIssues', issueId), {
+        [`signatures.${coStaff.uid}`]: { email: coStaff.email, name: 'Coordenador Fictício', role: 'Coordenação', signedAt: serverTimestamp() }, updatedAt: serverTimestamp(),
+      }))
+      await assertSucceeds(signAs(coStaff, issueId))
+      const issue = (await getDoc(doc(staff.db, 'certificateIssues', issueId))).data()!
+      expect(issue.signers).toEqual([staff.email, coStaff.email])
+      expect(Object.keys(issue.signatures).sort()).toEqual([coStaff.uid, staff.uid].sort())
+    })
+
+    it('a emissão gravada direto recusa lista inválida', async () => {
+      const { classId, cycleId } = await publishedCycle()
+      await setClassEditors(staff.db, staff, classId, [coStaff.email])
+      const { issueId } = await issueCertificates(staff.db, staff, classId, cycleId, signer, [staff.email])
+      const issue = (await getDoc(doc(staff.db, 'certificateIssues', issueId))).data()!
+      // Revoga e tenta emitir de novo, gravando a lista sem passar pela operação.
+      await revokeCertificateIssue(staff.db, staff, classId, cycleId, 'Teste de lista inválida')
+      const forge = (signers: unknown) => {
+        const batch = writeBatch(staff.db)
+        const ref = doc(collection(staff.db, 'certificateIssues'))
+        const audit = doc(collection(staff.db, 'classes', classId, 'auditLogs'))
+        batch.set(ref, { ...issue, signers, status: 'valid', revokedAt: null, revokedReason: null, createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+          signatures: { [staff.uid]: { email: staff.email, name: signer.name, role: signer.role, signedAt: serverTimestamp() } } })
+        batch.set(audit, { action: 'certificates.issue', cycleId, target: ref.id, reason: '', actorUid: staff.uid, actorEmail: staff.email, at: serverTimestamp() })
+        batch.update(doc(staff.db, 'classes', classId, 'cycles', cycleId), { certificateIssueId: ref.id, lastAuditId: audit.id, updatedAt: serverTimestamp() })
+        return batch.commit()
+      }
+      await assertFails(forge([coStaff.email]))
+      await assertFails(forge([staff.email, 'fora@ifsc.edu.br']))
+      await assertFails(forge([staff.email, staff.email]))
+      await assertFails(forge([staff.email, coStaff.email, 'a@ifsc.edu.br', 'b@ifsc.edu.br']))
+      await assertFails(forge([]))
+      await assertSucceeds(forge([staff.email, coStaff.email]))
+    })
+
+    it('o responsável troca os assinantes com auditoria; retirar quem assinou remove a assinatura', async () => {
+      const { classId, cycleId } = await publishedCycle()
+      const other = third()
+      await setClassEditors(staff.db, staff, classId, [coStaff.email, other.email])
+      const { issueId } = await issueCertificates(staff.db, staff, classId, cycleId, signer, [staff.email, coStaff.email])
+      await coSignCertificates(coStaff.db, coStaff, issueId, { name: 'Coordenador Fictício', role: 'Coordenação do curso' })
+      // Co-servidor que não emitiu e não é o responsável não troca a lista.
+      await expect(updateCertificateSigners(coStaff.db, coStaff, classId, cycleId, issueId, [coStaff.email], '')).rejects.toThrow(/responsável/)
+      // Troca direta sem auditoria é recusada.
+      await assertFails(updateDoc(doc(staff.db, 'certificateIssues', issueId), { signers: [staff.email, other.email], updatedAt: serverTimestamp() }))
+      await updateCertificateSigners(staff.db, staff, classId, cycleId, issueId, [staff.email, other.email], 'Troca de coordenação')
+      const issue = (await getDoc(doc(staff.db, 'certificateIssues', issueId))).data()!
+      expect(issue.signers).toEqual([staff.email, other.email])
+      expect(Object.keys(issue.signatures)).toEqual([staff.uid])
+      const logs = await getDocs(collection(staff.db, 'classes', classId, 'auditLogs'))
+      const log = logs.docs.map((item) => item.data()).find((item) => item.action === 'certificates.signers')!
+      expect(log.target).toBe(issueId)
+      expect(log.reason).toMatch(/Troca de coordenação.*coprof@ifsc.edu.br/)
+      // Quem saiu não assina de novo; quem entrou assina.
+      await expect(coSignCertificates(coStaff.db, coStaff, issueId, { name: 'Coordenador Fictício', role: 'Coordenação' })).rejects.toThrow(/escolhidos/)
+      await assertSucceeds(signAs(other, issueId))
+      // A troca não acrescenta assinatura de ninguém.
+      const audit = doc(collection(staff.db, 'classes', classId, 'auditLogs'))
+      const batch = writeBatch(staff.db)
+      batch.set(audit, { action: 'certificates.signers', cycleId, target: issueId, reason: '', actorUid: staff.uid, actorEmail: staff.email, at: serverTimestamp() })
+      batch.update(doc(staff.db, 'certificateIssues', issueId), {
+        signers: [staff.email, other.email, coStaff.email], signersAuditId: audit.id, updatedAt: serverTimestamp(),
+        [`signatures.${coStaff.uid}`]: { email: coStaff.email, name: 'Coordenador Fictício', role: 'Coordenação', signedAt: serverTimestamp() },
+      })
+      await assertFails(batch.commit())
+      // Nem lista com quatro nomes.
+      await expect(updateCertificateSigners(staff.db, staff, classId, cycleId, issueId, [staff.email, other.email, coStaff.email, 'x@ifsc.edu.br'], '')).rejects.toThrow(/no máximo 3/)
+    })
+
+    it('emissões antigas, sem lista, continuam aceitando qualquer servidor da turma, até 3', async () => {
+      const { classId, cycleId } = await publishedCycle()
+      const other = third()
+      await setClassEditors(staff.db, staff, classId, [coStaff.email, other.email])
+      const { issueId } = await issueCertificates(staff.db, staff, classId, cycleId, signer, [staff.email])
+      await env.withSecurityRulesDisabled(async (context) => {
+        await updateDoc(doc(context.firestore() as unknown as Firestore, 'certificateIssues', issueId), { signers: deleteField() })
+      })
+      await assertSucceeds(signAs(coStaff, issueId))
+      await assertSucceeds(signAs(other, issueId))
+      const fourth = person(env, 'staff5', 'coprof3@ifsc.edu.br', { name: 'Quarta Pessoa' })
+      await setClassEditors(staff.db, staff, classId, [coStaff.email, other.email, fourth.email])
+      await assertFails(signAs(fourth, issueId))
+    })
   })
 })

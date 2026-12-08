@@ -5,7 +5,7 @@ import { classColor, hasClassColor } from '@avaliaif/shared'
 import { db } from '../../config/firebase.ts'
 import { useActor } from '../../contexts/AuthContext.tsx'
 import { useAction, useAsync } from '../../hooks/useAsync.ts'
-import { countPendingJoinRequests, createClass } from '../../services/operations.ts'
+import { countPendingJoinRequests, createClass, listPendingSignatures } from '../../services/operations.ts'
 import { listOwnClassesCached } from '../../services/cachedReads.ts'
 import { PageHeader } from '../../components/layout/Shell.tsx'
 import { Alert, Badge, Button, Card, Checkbox, ColorDot, Empty, Modal, Spinner, cx } from '../../components/ui/index.tsx'
@@ -24,6 +24,8 @@ const ClassesPage = () => {
     const counts = await Promise.allSettled(active.map((item) => countPendingJoinRequests(db, item.id)))
     return new Map(active.map((item, index) => [item.id, counts[index]!.status === 'fulfilled' ? (counts[index] as PromiseFulfilledResult<number>).value : 0]))
   }, [classes.data])
+  // Certificados que esperam a assinatura deste servidor (uma consulta por turma ativa).
+  const signatures = useAsync(async () => (classes.data ? listPendingSignatures(db, actor, classes.data) : []), [classes.data])
   const action = useAction()
   const [creating, setCreating] = useState(false)
   const [createDirty, setCreateDirty] = useState(false)
@@ -40,6 +42,21 @@ const ClassesPage = () => {
         actions={<Button icon={<Plus className="size-4" aria-hidden />} onClick={() => setCreating(true)}>Nova turma</Button>}
       />
       {classes.error && <Alert tone="danger">{classes.error}</Alert>}
+      {signatures.error && <div className="mb-4"><Alert tone="danger">{signatures.error}</Alert></div>}
+      {(signatures.data?.length ?? 0) > 0 && (
+        <div className="mb-4">
+          <Alert tone="pending" title="Certificados aguardando sua assinatura">
+            <ul className="mt-1 space-y-0.5">
+              {signatures.data!.map((item) => (
+                <li key={`${item.classId}/${item.cycleId}`}>
+                  <Link className="font-semibold text-brand-700 underline" to={`/servidor/turmas/${item.classId}/ciclos/${item.cycleId}/publicacao`}>{item.cycleTitle}</Link>
+                  <span className="text-slate-600"> — {item.className}</span>
+                </li>
+              ))}
+            </ul>
+          </Alert>
+        </div>
+      )}
       <div className="mb-4"><Checkbox label="Mostrar turmas arquivadas" checked={showArchived} onChange={setShowArchived} /></div>
       {classes.loading ? <Spinner /> : visible.length === 0 ? (
         <Empty title="Nenhuma turma ainda">Crie uma turma e importe a lista de alunos para começar.</Empty>

@@ -77,8 +77,10 @@ import {
   CERTIFICATES_PER_RULES_BATCH,
   MAX_CERTIFICATE_SIGNATURES,
   MIN_CERTIFICATE_REASON,
+  classServers,
   generateCertificateCode,
   isCertificateCode,
+  validateCertificateSigners,
   planCertificates,
   publishedCertificates,
   chunk,
@@ -1651,7 +1653,19 @@ interface IssueOutcome {
  * privada ao aluno. Repetir a chamada retoma uma emissão interrompida e cria só os que faltam (por
  * exemplo, depois de preencher um nome no cadastro).
  */
-const issueCertificates = async (db: Firestore, actor: Actor, classId: string, cycleId: string, signer: CertificateSigner): Promise<IssueOutcome> => {
+/** Lista de assinantes normalizada e conferida com os servidores da turma. */
+const checkedSigners = (signers: string[], turma: { ownerEmail: string; editorEmails?: string[] }) => {
+  const list = signers.map(normalizeEmail)
+  const errors = validateCertificateSigners(list, classServers(turma))
+  if (errors.length > 0) throw new OperationError(errors[0]!)
+  return list
+}
+
+/**
+ * Assina e emite. `signers` são os servidores escolhidos para assinar (até 3), sempre com quem emite;
+ * os demais assinam depois, cada um com a própria conta.
+ */
+const issueCertificates = async (db: Firestore, actor: Actor, classId: string, cycleId: string, signer: CertificateSigner, signers: string[] = [actor.email]): Promise<IssueOutcome> => {
   const [turma, cycle] = await Promise.all([getClass(db, classId), getCycle(db, classId, cycleId)])
   if (cycle.status !== 'published' || !cycle.activePublicationId) throw new OperationError('Publique os resultados antes de emitir os certificados.')
   const publicationRef = doc(cycleCollection(db, classId, cycleId, 'publications'), cycle.activePublicationId)
@@ -1675,6 +1689,8 @@ const issueCertificates = async (db: Firestore, actor: Actor, classId: string, c
   let issueId = cycle.certificateIssueId ?? null
   if (!issueId) {
     checkSigner(signer)
+    const chosen = checkedSigners(signers, turma)
+    if (!chosen.includes(normalizeEmail(actor.email))) throw new OperationError('Quem emite também assina: inclua-se na lista de assinantes.')
     const issue = doc(collection(db, 'certificateIssues'))
     const audit = auditRef(db, classId)
     const batch = writeBatch(db)
@@ -1695,6 +1711,7 @@ const issueCertificates = async (db: Firestore, actor: Actor, classId: string, c
       scope: pub.certificates.scope,
       topN: pub.certificates.topN,
       signatures: { [actor.uid]: signatureData(actor, signer) },
+      signers: chosen,
       status: 'valid',
       createdBy: actor.uid,
       createdAt: serverTimestamp(),
@@ -1752,12 +1769,58 @@ const coSignCertificates = async (db: Firestore, actor: Actor, issueId: string, 
     const issue = snapshot.data() as CertificateIssueDoc<Timestamp>
     if (issue.status !== 'valid') throw new OperationError('Esta emissão foi revogada.')
     if (Object.hasOwn(issue.signatures, actor.uid)) throw new OperationError('Você já assinou esta emissão.')
+    if (issue.signers && !issue.signers.includes(normalizeEmail(actor.email))) throw new OperationError('Você não está entre os servidores escolhidos para assinar estes certificados.')
     if (Object.keys(issue.signatures).length >= MAX_CERTIFICATE_SIGNATURES) throw new OperationError(`A emissão já tem ${MAX_CERTIFICATE_SIGNATURES} assinaturas.`)
     transaction.update(issueRef(db, issueId), {
       [`signatures.${actor.uid}`]: signatureData(actor, signer),
       updatedAt: serverTimestamp(),
     })
   })
+}
+
+/**
+ * Troca os servidores que assinam (responsável da turma ou quem emitiu), com auditoria. Retirar quem
+ * já assinou remove a assinatura dele dos PDFs baixados daí em diante.
+ */
+const updateCertificateSigners = async (db: Firestore, actor: Actor, classId: string, cycleId: string, issueId: string, signers: string[], reason: string) => {
+  const [turma, issue] = await Promise.all([getClass(db, classId), getIssue(db, issueId)])
+  if (!issue || issue.classId !== classId) throw new OperationError('Emissão não encontrada.')
+  if (issue.status !== 'valid') throw new OperationError('Esta emissão foi revogada.')
+  if (turma.ownerUid !== actor.uid && issue.createdBy !== actor.uid) throw new OperationError('Só o responsável pela turma ou quem emitiu os certificados altera os assinantes.')
+  const chosen = checkedSigners(signers, turma)
+  const kept = Object.fromEntries(Object.entries(issue.signatures).filter(([, signature]) => chosen.includes(normalizeEmail(signature.email))))
+  const removed = Object.values(issue.signatures).filter((signature) => !chosen.includes(normalizeEmail(signature.email))).map((signature) => signature.email)
+  const summary = `Assinantes: ${chosen.join(', ')}${removed.length > 0 ? `. Assinatura retirada: ${removed.join(', ')}` : ''}`
+  const audit = auditRef(db, classId)
+  const batch = writeBatch(db)
+  batch.set(audit, auditData(actor, 'certificates.signers', cycleId, issueId, `${reason.trim() ? `${reason.trim()} — ` : ''}${summary}`.slice(0, 1000)))
+  batch.update(issueRef(db, issueId), { signers: chosen, signatures: kept, signersAuditId: audit.id, updatedAt: serverTimestamp() })
+  await batch.commit()
+}
+
+interface PendingSignature {
+  classId: string
+  className: string
+  cycleId: string
+  cycleTitle: string
+}
+
+/** Ciclos com certificados emitidos em que o servidor foi escolhido para assinar e ainda não assinou. */
+const listPendingSignatures = async (db: Firestore, actor: Actor, classes: Array<{ id: string; name: string; status?: string }>): Promise<PendingSignature[]> => {
+  const me = normalizeEmail(actor.email)
+  const pending: PendingSignature[] = []
+  await Promise.all(classes.filter((turma) => turma.status !== 'archived').map(async (turma) => {
+    const snapshot = await getDocs(query(collection(db, 'classes', turma.id, 'cycles'), where('certificateIssueId', '!=', null)))
+    for (const item of snapshot.docs) {
+      const cycle = item.data() as CycleDoc<Timestamp>
+      if (!cycle.certificateIssueId) continue
+      const issue = await getIssue(db, cycle.certificateIssueId)
+      if (!issue || issue.status !== 'valid' || !issue.signers?.includes(me)) continue
+      if (Object.values(issue.signatures).some((signature) => normalizeEmail(signature.email) === me)) continue
+      pending.push({ classId: turma.id, className: turma.name, cycleId: item.id, cycleTitle: cycle.title })
+    }
+  }))
+  return pending.sort((a, b) => a.className.localeCompare(b.className, 'pt-BR') || a.cycleTitle.localeCompare(b.cycleTitle, 'pt-BR'))
 }
 
 /** Revoga a emissão inteira: todos os certificados dela passam a constar como revogados na validação. */
@@ -1942,7 +2005,9 @@ export {
   listCycleCertificates,
   listMyCertificates,
   listStudentCertificates,
+  updateCertificateSigners,
+  listPendingSignatures,
   isCertificateValid,
   getCertificateForValidation,
 }
-export type { CertificateSigner, IssueOutcome, CertificateEntry, CycleCertificates, VisibilityInput, Actor, WithId, ProjectImportItem, ClassInput, CycleConfigInput, ProjectInput, EvaluationInput, ImportSummary }
+export type { CertificateSigner, IssueOutcome, CertificateEntry, CycleCertificates, PendingSignature, VisibilityInput, Actor, WithId, ProjectImportItem, ClassInput, CycleConfigInput, ProjectInput, EvaluationInput, ImportSummary }

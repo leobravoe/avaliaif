@@ -22,6 +22,9 @@ const actions: Record<string, { label: string; slug: string }> = {
   'cycle.archive': { label: 'Ciclo arquivado', slug: 'arquivamento' },
   'project.release': { label: 'Projeto liberado para avaliação', slug: 'liberacao' },
   'project.unrelease': { label: 'Liberação do projeto recolhida', slug: 'recolhimento' },
+  'certificates.issue': { label: 'Certificados assinados e emitidos', slug: 'certificados' },
+  'certificates.revoke': { label: 'Certificados revogados', slug: 'certificados-revogados' },
+  'certificates.signers': { label: 'Assinantes dos certificados alterados', slug: 'assinantes' },
   'assignment.waive': { label: 'Dispensa registrada', slug: 'dispensa' },
   'evaluation.moderate': { label: 'Comentário moderado', slug: 'moderacao' },
 }
