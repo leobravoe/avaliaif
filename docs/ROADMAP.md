@@ -522,7 +522,9 @@ Próxima pendência: o aviso "Configuração salva." aparece no topo da aba, lon
 | PDF em A4 paisagem no modelo do IFSC (faixa verde, marca, medalha, texto, assinaturas, QR Code e código), gerado no navegador; card do certificado nos resultados do aluno | Conferido nos emuladores com o seed (terceiro ciclo, "Mostra de protótipos (certificados)"): aluno 15 baixa o certificado de 3º lugar, com cerca de 50 KB |
 | Página pública `/validar` (válido, revogado, não encontrado), com segunda via | Conferida sem login; `auditar:console` passa por `/validar` com código válido, inválido e inexistente |
 
-Próxima pendência: publicar as regras antes do front-end e emitir os certificados de um ciclo real para conferir a impressão.
+| Ajustes do modelo (07/12/2026): faixa verde lisa, texto centrado na área branca, medalha em roseta (louros, estrelas, número gravado, fitas) acima da marca, com ouro, prata, bronze e azul-aço do 4º lugar em diante. O card "Certificados de colocação" aparece antes da publicação quando o ciclo prevê certificados, avisando que a assinatura fica disponível depois de publicar | Prévias do PDF do 1º ao 4º lugar aprovadas pelo responsável; card conferido nos emuladores num ciclo aberto; `auditar:console` |
+
+Próxima pendência: emitir os certificados de um ciclo real e conferir a impressão.
 
 ## Etapa 11 — implantação
 
