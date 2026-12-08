@@ -226,7 +226,7 @@ const PublicationTab = ({ context }: { context: CycleContext }) => {
         </Card>
       )}
 
-      {(cycle.status === 'published' || cycle.status === 'archived') && <CertificatesPanel context={context} activePublication={activePublication} />}
+      <CertificatesPanel context={context} activePublication={activePublication} />
 
       <Card title="Histórico de publicações" help={ajudaCiclo.versoes}>
         {(data.data?.publications ?? []).length === 0 ? <p className="text-sm text-slate-600">Nenhuma versão publicada.</p> : (

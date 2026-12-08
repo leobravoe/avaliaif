@@ -8,6 +8,7 @@ import {
   MAX_CERTIFICATE_TOP_N,
   MIN_CERTIFICATE_REASON,
   type PublicationDoc,
+  certificateSettingsOf,
   formatCertificateCode,
   rankLabel,
 } from '@avaliaif/shared'
@@ -75,7 +76,9 @@ const CertificatesPanel = ({ context, activePublication }: { context: CycleConte
   const [dialog, setDialog] = useState<Dialog>(null)
   const [reason, setReason] = useState('')
   const enabled = activePublication?.certificates?.enabled === true
-  if (!enabled && !cycle.certificateIssueId) return null
+  const planned = certificateSettingsOf(cycle.settings)
+  const published = cycle.status === 'published' || cycle.status === 'archived'
+  if (!enabled && !planned.enabled && !cycle.certificateIssueId) return null
   const issue = data.data?.issue ?? null
   const items = data.data?.items ?? []
   const signatures = issue ? Object.entries(issue.signatures).sort(([, a], [, b]) => (a.signedAt?.toMillis() ?? 0) - (b.signedAt?.toMillis() ?? 0)) : []
@@ -115,7 +118,16 @@ const CertificatesPanel = ({ context, activePublication }: { context: CycleConte
       {missing.length > 0 && (
         <div className="mb-3"><Alert tone="pending" title="Alunos sem nome no cadastro">{missing.length} autor(es) de projetos colocados ficaram sem certificado porque o nome não está preenchido na aba Alunos da turma. Preencha e clique em "Emitir os que faltam".</Alert></div>
       )}
-      {data.loading && !data.data ? <Spinner /> : !issue ? (
+      {!published ? (
+        <div className="space-y-3 text-sm">
+          <p>
+            Este ciclo prevê certificados até o <strong>{planned.topN}º lugar</strong> ({CERTIFICATE_SCOPE_LABELS[planned.scope].toLocaleLowerCase('pt-BR')}).
+          </p>
+          <Alert tone="pending" title="Assinatura depois da publicação">
+            A assinatura e a emissão ficam disponíveis aqui depois que os resultados forem publicados em "Central de publicação", porque os certificados usam a classificação publicada.
+          </Alert>
+        </div>
+      ) : data.loading && !data.data ? <Spinner /> : !issue ? (
         <div className="space-y-3 text-sm">
           {enabled ? (
             <p>
