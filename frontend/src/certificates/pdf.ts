@@ -34,6 +34,11 @@ const PAGE = { width: 297, height: 210 }
 const BAND = 78
 /** Área de texto centrada no branco entre a faixa (78 mm) e a faixa fina da direita (290 mm). */
 const MAIN = { left: 94, right: 274 }
+/** Milímetros por ponto tipográfico. */
+const PT = 25.4 / 72
+/** Rodapé: QR Code de 22 mm a 9 mm da borda inferior e uma linha 3 mm acima dele. */
+const QR = { size: 22, x: MAIN.right - 22, y: PAGE.height - 22 - 9 }
+const FOOTER_TOP = QR.y - 3
 
 const dataUrlOf = async (url: string): Promise<string> => {
   const blob = await (await fetch(url)).blob()
@@ -56,19 +61,19 @@ const drawBand = (pdf: JsPDF) => {
   pdf.rect(PAGE.width - 7, 0, 1.4, PAGE.height, 'F')
 }
 
-const drawLogo = (pdf: JsPDF, logo: string, campus: string) => {
+const drawLogo = (pdf: JsPDF, logo: string | null, campus: string) => {
   // Marca vertical oficial (1200 × 1273 px); com 34 mm de largura, o símbolo fica com cerca de 11 mm.
   const width = 34
   const height = width * (1273 / 1200)
   const x = (BAND - width) / 2
   const y = 136
-  pdf.addImage(logo, 'PNG', x, y, width, height, 'logo-ifsc', 'FAST')
+  if (logo) pdf.addImage(logo, 'PNG', x, y, width, height, 'logo-ifsc', 'FAST')
   const label = campusLabel(campus)
   if (label) {
     pdf.setTextColor(255, 255, 255)
     pdf.setFont('helvetica', 'normal')
     pdf.setFontSize(10)
-    pdf.text(pdf.splitTextToSize(label, BAND - 12) as string[], BAND / 2, y + height + 5, { align: 'center' })
+    pdf.text(fitLines(pdf, label, BAND - 12, 3), BAND / 2, y + height + 5, { align: 'center' })
   }
 }
 
@@ -80,7 +85,7 @@ interface Piece {
 }
 
 /** Parágrafo justificado com trechos em negrito (o jsPDF só justifica texto de uma fonte). */
-const drawRichParagraph = (pdf: JsPDF, runs: TextRun[], x: number, y: number, width: number, lineHeight: number): number => {
+const drawRichParagraph = (pdf: JsPDF, runs: TextRun[], x: number, y: number, width: number, lineHeight: number, draw = true): { end: number; lines: number } => {
   const pieces: Piece[] = []
   let pendingSpace = false
   for (const run of runs) {
@@ -102,6 +107,22 @@ const drawRichParagraph = (pdf: JsPDF, runs: TextRun[], x: number, y: number, wi
     pdf.setFont('helvetica', piece.bold ? 'bold' : 'normal')
     return pdf.getTextWidth(piece.text)
   }
+  // Palavra mais larga que a linha (ex.: nome sem espaços) é partida em pedaços que cabem.
+  for (let i = 0; i < words.length; i++) {
+    const word = words[i]!
+    if (word.length !== 1 || measure(word[0]!) <= width) continue
+    const piece = word[0]!
+    const parts: Piece[][] = []
+    let rest = piece.text
+    while (rest) {
+      let cut = rest.length
+      while (cut > 1 && measure({ ...piece, text: rest.slice(0, cut) }) > width) cut--
+      parts.push([{ ...piece, text: rest.slice(0, cut), space: parts.length === 0 ? piece.space : true }])
+      rest = rest.slice(cut)
+    }
+    words.splice(i, 1, ...parts)
+    i += parts.length - 1
+  }
   const wordWidth = (word: Piece[]) => word.reduce((sum, piece) => sum + measure(piece), 0)
   pdf.setFont('helvetica', 'normal')
   const spaceWidth = pdf.getTextWidth(' ')
@@ -119,7 +140,7 @@ const drawRichParagraph = (pdf: JsPDF, runs: TextRun[], x: number, y: number, wi
       line.push(word)
     }
   }
-  lines.forEach((line, index) => {
+  if (draw) lines.forEach((line, index) => {
     const natural = line.reduce((sum, word) => sum + wordWidth(word), 0)
     const gaps = line.length - 1
     const last = index === lines.length - 1
@@ -134,7 +155,18 @@ const drawRichParagraph = (pdf: JsPDF, runs: TextRun[], x: number, y: number, wi
       cursor += gapWidth
     }
   })
-  return y + (lines.length - 1) * lineHeight
+  return { end: y + (lines.length - 1) * lineHeight, lines: lines.length }
+}
+
+/** Texto quebrado em até `max` linhas; a última termina em "…" se o texto não couber. */
+const fitLines = (pdf: JsPDF, text: string, width: number, max: number): string[] => {
+  const lines = pdf.splitTextToSize(text, width) as string[]
+  if (lines.length <= max) return lines
+  const kept = lines.slice(0, max)
+  let last = `${kept[max - 1]!.trimEnd()}…`
+  while (last.length > 1 && pdf.getTextWidth(last) > width) last = `${last.slice(0, -2).trimEnd()}…`
+  kept[max - 1] = last
+  return kept
 }
 
 /** Polígono fechado a partir de pontos absolutos. */
@@ -255,32 +287,73 @@ const drawMedal = (pdf: JsPDF, rank: number, cx: number, cy: number, k = 1) => {
   pdf.text(label, cx, baseline, { align: 'center' })
 }
 
-const drawSignatures = (pdf: JsPDF, signatures: CertificateView['issue']['signatures'], y: number, preview = false) => {
+/** Medidas do bloco de assinaturas (em mm), iguais no cálculo do layout e no desenho. */
+const SIGNATURE = { nameSize: 10, roleSize: 9, dateSize: 7.5, nameLine: 4.2, roleLine: 3.8, dateLine: 3.2 }
+
+interface SignatureColumn {
+  cx: number
+  width: number
+  name: string[]
+  role: string[]
+  date: string[]
+}
+
+/** Colunas de assinatura com os textos já quebrados (nome e cargo em até 2 linhas). */
+const signatureColumns = (pdf: JsPDF, signatures: CertificateView['issue']['signatures'], preview: boolean): SignatureColumn[] => {
   const width = MAIN.right - MAIN.left
-  const columns = Math.max(1, signatures.length)
-  const column = width / columns
-  signatures.forEach((signature, index) => {
-    const cx = MAIN.left + column * index + column / 2
-    pdf.setDrawColor(...IFSC_GREEN)
-    pdf.setLineWidth(0.4)
-    pdf.line(cx - Math.min(28, column / 2 - 4), y, cx + Math.min(28, column / 2 - 4), y)
-    pdf.setTextColor(...INK)
+  const column = width / Math.max(1, signatures.length)
+  return signatures.map((signature, index) => {
+    const textWidth = column - 6
     pdf.setFont('helvetica', 'bold')
-    pdf.setFontSize(10)
-    pdf.text(pdf.splitTextToSize(signature.name, column - 6) as string[], cx, y + 5, { align: 'center' })
+    pdf.setFontSize(SIGNATURE.nameSize)
+    const name = fitLines(pdf, signature.name, textWidth, 2)
     pdf.setFont('helvetica', 'normal')
-    pdf.setFontSize(9)
-    pdf.text(pdf.splitTextToSize(signature.role, column - 6) as string[], cx, y + 9.5, { align: 'center' })
-    pdf.setTextColor(...MUTED)
-    pdf.setFontSize(7.5)
-    pdf.text(preview ? 'Assinatura eletrônica feita na emissão' : `Assinado eletronicamente em ${shortDateTime(signature.signedAt)}`, cx, y + 14, { align: 'center', maxWidth: column - 4 })
+    pdf.setFontSize(SIGNATURE.roleSize)
+    const role = fitLines(pdf, signature.role, textWidth, 2)
+    pdf.setFontSize(SIGNATURE.dateSize)
+    const date = fitLines(pdf, preview ? 'Assinatura eletrônica feita na emissão' : `Assinado eletronicamente em ${shortDateTime(signature.signedAt)}`, textWidth, 2)
+    return { cx: MAIN.left + column * index + column / 2, width: column, name, role, date }
   })
 }
 
+/** Altura do bloco: da linha da assinatura até a base da última linha da coluna mais alta. */
+const signaturesHeight = (columns: SignatureColumn[]) =>
+  columns.reduce((max, column) => Math.max(max,
+    5 + (column.name.length - 1) * SIGNATURE.nameLine
+    + 4.5 + (column.role.length - 1) * SIGNATURE.roleLine
+    + 4.5 + (column.date.length - 1) * SIGNATURE.dateLine + 1), 0)
+
+const drawSignatures = (pdf: JsPDF, columns: SignatureColumn[], y: number) => {
+  for (const column of columns) {
+    const { cx } = column
+    const half = Math.min(28, column.width / 2 - 4)
+    pdf.setDrawColor(...IFSC_GREEN)
+    pdf.setLineWidth(0.4)
+    pdf.line(cx - half, y, cx + half, y)
+    let cursor = y + 5
+    pdf.setTextColor(...INK)
+    pdf.setFont('helvetica', 'bold')
+    pdf.setFontSize(SIGNATURE.nameSize)
+    pdf.setLineHeightFactor(SIGNATURE.nameLine / (SIGNATURE.nameSize * PT))
+    pdf.text(column.name, cx, cursor, { align: 'center' })
+    cursor += (column.name.length - 1) * SIGNATURE.nameLine + 4.5
+    pdf.setFont('helvetica', 'normal')
+    pdf.setFontSize(SIGNATURE.roleSize)
+    pdf.setLineHeightFactor(SIGNATURE.roleLine / (SIGNATURE.roleSize * PT))
+    pdf.text(column.role, cx, cursor, { align: 'center' })
+    cursor += (column.role.length - 1) * SIGNATURE.roleLine + 4.5
+    pdf.setTextColor(...MUTED)
+    pdf.setFontSize(SIGNATURE.dateSize)
+    pdf.setLineHeightFactor(SIGNATURE.dateLine / (SIGNATURE.dateSize * PT))
+    pdf.text(column.date, cx, cursor, { align: 'center' })
+  }
+  pdf.setLineHeightFactor(1.15)
+}
+
 const drawFooter = (pdf: JsPDF, view: CertificateView, qr: string | null) => {
-  const qrSize = 22
-  const qrX = MAIN.right - qrSize
-  const qrY = PAGE.height - qrSize - 9
+  const qrSize = QR.size
+  const qrX = QR.x
+  const qrY = QR.y
   if (qr) pdf.addImage(qr, 'PNG', qrX, qrY, qrSize, qrSize, undefined, 'FAST')
   else {
     // Prévia: lugar do QR Code, que só existe depois da emissão.
@@ -337,22 +410,60 @@ const drawRevoked = (pdf: JsPDF, reason: string | null) => {
   pdf.text('REVOGADO', (MAIN.left + MAIN.right) / 2, 118, { align: 'center', angle: 18 })
   if (reason) {
     pdf.setFontSize(9)
-    pdf.text(`Motivo: ${reason}`.slice(0, 160), (MAIN.left + MAIN.right) / 2, 132, { align: 'center' })
+    pdf.text(fitLines(pdf, `Motivo: ${reason}`, MAIN.right - MAIN.left, 2), (MAIN.left + MAIN.right) / 2, 132, { align: 'center' })
   }
 }
 
-/** Monta o PDF. Um certificado revogado sai com a marca "REVOGADO" (a validação mostra o mesmo). */
-const buildCertificatePdf = async (view: CertificateView): Promise<JsPDF> => {
-  const [{ jsPDF, GState }, qrcode, logo] = await Promise.all([import('jspdf'), import('qrcode'), dataUrlOf(logoUrl)])
-  const qr = view.preview ? null : await qrcode.toDataURL(validationUrl(view.code), { margin: 0, width: 360, errorCorrectionLevel: 'M', color: { dark: '#212529', light: '#ffffff' } })
-  const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4', compress: true })
-  pdf.setProperties({
-    title: `Certificado — ${rankLabel(view.rank)} — ${view.holderName}`,
-    subject: `${view.issue.cycleTitle} · ${view.preview ? 'prévia sem validade' : `código ${formatCertificateCode(view.code)}`}`,
-    creator: 'AvaliaIF',
-  })
+interface CertificateAssets {
+  /** Marca do IFSC em data URL; null só nos testes. */
+  logo: string | null
+  /** QR Code em data URL; null na prévia. */
+  qr: string | null
+  GState: typeof import('jspdf').GState
+}
+
+/** Escolhas do layout que dependem do tamanho dos textos. */
+interface CertificateLayout {
+  bodySize: number
+  bodyTop: number
+  lineHeight: number
+  dateY: number
+  signaturesY: number
+}
+
+const BODY_SIZES = [12.5, 12, 11.5, 11, 10.5, 10, 9.5, 9]
+const DATE = { size: 11, line: 4.8 }
+
+/**
+ * Layout que cabe na página: o primeiro que deixa as assinaturas acima do rodapé, reduzindo a fonte
+ * do texto, depois aproximando data e assinaturas e, por fim, subindo o texto. Com textos curtos,
+ * é sempre o layout padrão (12,5 pt, texto em 66 mm, assinaturas em 145 mm).
+ */
+const chooseLayout = (pdf: JsPDF, runs: TextRun[], dateLines: number, signaturesHeightMm: number): CertificateLayout => {
+  const width = MAIN.right - MAIN.left
+  const dateHeight = (dateLines - 1) * DATE.line
+  const gaps = [{ date: 14, minDate: 118, signatures: 18, minSignatures: 145 }, { date: 10, minDate: 0, signatures: 13, minSignatures: 0 }]
+  let last: CertificateLayout | null = null
+  for (const bodyTop of [66, 54]) {
+    for (const bodySize of BODY_SIZES) {
+      const lineHeight = bodySize * 0.576
+      pdf.setFontSize(bodySize)
+      const { end } = drawRichParagraph(pdf, runs, MAIN.left, bodyTop, width, lineHeight, false)
+      for (const gap of gaps) {
+        const dateY = Math.max(end + gap.date, gap.minDate)
+        const signaturesY = Math.max(dateY + dateHeight + gap.signatures, gap.minSignatures)
+        last = { bodySize, bodyTop, lineHeight, dateY, signaturesY }
+        if (signaturesY + signaturesHeightMm <= FOOTER_TOP - 2) return last
+      }
+    }
+  }
+  return last!
+}
+
+/** Desenha o certificado numa página A4 paisagem já criada. `onOverlay` marca o início das marcas d'água. */
+const renderCertificate = (pdf: JsPDF, view: CertificateView, assets: CertificateAssets, onOverlay?: () => void) => {
   drawBand(pdf)
-  drawLogo(pdf, logo, view.issue.campus)
+  drawLogo(pdf, assets.logo, view.issue.campus)
   // Medalha da posição na faixa, acima da marca.
   drawMedal(pdf, view.rank, BAND / 2, 48, 2.3)
 
@@ -367,19 +478,42 @@ const buildCertificatePdf = async (view: CertificateView): Promise<JsPDF> => {
   pdf.setLineWidth(0.8)
   pdf.line(center - 22, 41, center + 22, 41)
 
-  pdf.setTextColor(...INK)
-  pdf.setFontSize(12.5)
-  const bodyEnd = drawRichParagraph(pdf, certificateText({ ...view, ...view.issue, campus: view.issue.campus }), MAIN.left, 66, MAIN.right - MAIN.left, 7.2)
-
+  const runs = certificateText({ ...view, ...view.issue, campus: view.issue.campus })
   const city = campusLabel(view.issue.campus).replace(/^Câmpus\s+/, '') || 'Santa Catarina'
   pdf.setFont('helvetica', 'normal')
-  pdf.setFontSize(11)
-  pdf.text(`${city}, ${longDate(view.issue.createdAt)}.`, MAIN.right, Math.max(bodyEnd + 14, 118), { align: 'right' })
+  pdf.setFontSize(DATE.size)
+  const dateLines = fitLines(pdf, `${city}, ${longDate(view.issue.createdAt)}.`, MAIN.right - MAIN.left, 2)
+  const columns = signatureColumns(pdf, view.issue.signatures, view.preview === true)
+  const layout = chooseLayout(pdf, runs, dateLines.length, signaturesHeight(columns))
 
-  drawSignatures(pdf, view.issue.signatures, Math.max(bodyEnd + 32, 145), view.preview)
-  drawFooter(pdf, view, qr)
-  if (view.preview) drawPreviewMark(pdf, GState)
+  pdf.setTextColor(...INK)
+  pdf.setFontSize(layout.bodySize)
+  drawRichParagraph(pdf, runs, MAIN.left, layout.bodyTop, MAIN.right - MAIN.left, layout.lineHeight)
+  pdf.setFont('helvetica', 'normal')
+  pdf.setFontSize(DATE.size)
+  pdf.setLineHeightFactor(DATE.line / (DATE.size * PT))
+  pdf.text(dateLines, MAIN.right, layout.dateY, { align: 'right' })
+  pdf.setLineHeightFactor(1.15)
+
+  drawSignatures(pdf, columns, layout.signaturesY)
+  drawFooter(pdf, view, assets.qr)
+  onOverlay?.()
+  if (view.preview) drawPreviewMark(pdf, assets.GState)
   else if (!view.valid) drawRevoked(pdf, view.revokedReason)
+  return layout
+}
+
+/** Monta o PDF. Um certificado revogado sai com a marca "REVOGADO" (a validação mostra o mesmo). */
+const buildCertificatePdf = async (view: CertificateView): Promise<JsPDF> => {
+  const [{ jsPDF, GState }, qrcode, logo] = await Promise.all([import('jspdf'), import('qrcode'), dataUrlOf(logoUrl)])
+  const qr = view.preview ? null : await qrcode.toDataURL(validationUrl(view.code), { margin: 0, width: 360, errorCorrectionLevel: 'M', color: { dark: '#212529', light: '#ffffff' } })
+  const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4', compress: true })
+  pdf.setProperties({
+    title: `Certificado — ${rankLabel(view.rank)} — ${view.holderName}`,
+    subject: `${view.issue.cycleTitle} · ${view.preview ? 'prévia sem validade' : `código ${formatCertificateCode(view.code)}`}`,
+    creator: 'AvaliaIF',
+  })
+  renderCertificate(pdf, view, { logo, qr, GState })
   return pdf
 }
 
@@ -391,4 +525,5 @@ const downloadCertificatePdf = async (view: CertificateView) => {
   pdf.save(`${view.preview ? 'previa-' : ''}certificado-${view.rank}o-lugar-${fileSlug(view.holderName)}.pdf`)
 }
 
-export { buildCertificatePdf, downloadCertificatePdf }
+export { buildCertificatePdf, downloadCertificatePdf, renderCertificate, BAND, FOOTER_TOP, MAIN, PAGE, QR }
+export type { CertificateLayout }

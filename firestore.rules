@@ -282,6 +282,23 @@ service cloud.firestore {
         && s.signedAt == request.time;
     }
 
+    // Assinantes escolhidos na emissão (DECISIONS, 07/12/2026): de 1 a 3 e-mails, sem repetição,
+    // cada um do responsável ou de um co-servidor da turma.
+    function signerOk(list, i, turma) {
+      return list.size() <= i || list[i] == turma.ownerEmail || list[i] in editorsOf(turma);
+    }
+
+    function validSigners(list, turma) {
+      return list is list && list.size() >= 1 && list.size() <= 3
+        && list.toSet().size() == list.size()
+        && signerOk(list, 0, turma) && signerOk(list, 1, turma) && signerOk(list, 2, turma);
+    }
+
+    // Assinatura mantida numa troca de assinantes: o e-mail dela continua na lista.
+    function keptSignatureOk(signatures, signers, i) {
+      return signatures.size() <= i || signatures[signatures.keys()[i]].email in signers;
+    }
+
     match /certificateIssues/{issueId} {
       function issueKeys() {
         return ['classId', 'cycleId', 'publicationId', 'version', 'cycleTitle', 'className', 'subject', 'course',
@@ -295,8 +312,9 @@ service cloud.firestore {
         let cycle = get(cyclePath(d.classId, d.cycleId)).data;
         let turma = get(classPath(d.classId)).data;
         let pub = get(publicationPathOf(d.classId, d.cycleId, d.publicationId)).data;
-        return d.keys().hasOnly(issueKeys()) && d.keys().hasAll(issueKeys())
+        return d.keys().hasOnly(issueKeys().concat(['signers'])) && d.keys().hasAll(issueKeys())
           && d.classId is string && d.cycleId is string && d.publicationId is string
+          && (!('signers' in d) || (validSigners(d.signers, turma) && myEmail() in d.signers))
           && isOwner(d.classId)
           && cycle.status == 'published'
           && cycle.activePublicationId == d.publicationId
@@ -334,12 +352,29 @@ service cloud.firestore {
         && resource.data.status == 'valid'
         && request.resource.data.updatedAt == request.time
         && (
-          // Coassinatura: outro servidor da turma acrescenta a própria assinatura, até 3 no total.
+          // Coassinatura: outro servidor da turma acrescenta a própria assinatura, até 3 no total. Com
+          // assinantes escolhidos, só quem está na lista.
           (onlyChanged(['signatures', 'updatedAt'])
             && !(request.auth.uid in resource.data.signatures)
+            && (!('signers' in resource.data) || myEmail() in resource.data.signers)
             && request.resource.data.signatures.size() <= 3
             && request.resource.data.signatures.diff(resource.data.signatures).affectedKeys().hasOnly([request.auth.uid])
             && validSignature(request.resource.data.signatures))
+          // Troca de assinantes, pelo responsável da turma ou por quem emitiu, com auditoria na mesma
+          // escrita. Só retira assinaturas, nunca acrescenta; as mantidas são de quem segue na lista.
+          || (onlyChanged(['signers', 'signatures', 'signersAuditId', 'updatedAt'])
+            && (get(classPath(resource.data.classId)).data.ownerUid == request.auth.uid
+                || resource.data.createdBy == request.auth.uid)
+            && validSigners(request.resource.data.signers, get(classPath(resource.data.classId)).data)
+            && request.resource.data.signatures.keys().hasOnly(resource.data.signatures.keys())
+            && keptSignatureOk(request.resource.data.signatures, request.resource.data.signers, 0)
+            && keptSignatureOk(request.resource.data.signatures, request.resource.data.signers, 1)
+            && keptSignatureOk(request.resource.data.signatures, request.resource.data.signers, 2)
+            && request.resource.data.signersAuditId is string
+            && request.resource.data.signersAuditId != resource.data.get('signersAuditId', null)
+            && !exists(auditPath(resource.data.classId, request.resource.data.signersAuditId))
+            && getAfter(auditPath(resource.data.classId, request.resource.data.signersAuditId)).data.action == 'certificates.signers'
+            && getAfter(auditPath(resource.data.classId, request.resource.data.signersAuditId)).data.target == issueId)
           // Revogação justificada, só quando o ciclo deixa de apontar para a emissão na mesma escrita.
           || (onlyChanged(['status', 'revokedAt', 'revokedReason', 'updatedAt'])
             && request.resource.data.status == 'revoked'
@@ -550,11 +585,14 @@ service cloud.firestore {
         }
 
         function linkedToTransition(d) {
-          return d.action == 'evaluation.moderate'
-            ? (d.target.size() > 0 && getAfter(moderationPath(d)).data.auditId == logId)
-            : (d.action == 'assignment.waive'
-                ? getAfter(cyclePath(classId, d.cycleId)).data.lastWaiver == logId
-                : getAfter(cyclePath(classId, d.cycleId)).data.lastAuditId == logId);
+          return d.action == 'certificates.signers'
+            ? (d.target.size() > 0 && getAfter(issuePath(d.target)).data.get('signersAuditId', null) == logId
+                && getAfter(issuePath(d.target)).data.classId == classId)
+            : (d.action == 'evaluation.moderate'
+              ? (d.target.size() > 0 && getAfter(moderationPath(d)).data.auditId == logId)
+              : (d.action == 'assignment.waive'
+                  ? getAfter(cyclePath(classId, d.cycleId)).data.lastWaiver == logId
+                  : getAfter(cyclePath(classId, d.cycleId)).data.lastAuditId == logId));
         }
 
         allow read: if isOwner(classId);
@@ -562,7 +600,7 @@ service cloud.firestore {
           && request.resource.data.keys().hasOnly(['action', 'cycleId', 'target', 'reason', 'actorUid', 'actorEmail', 'at'])
           && request.resource.data.action in ['cycle.open', 'cycle.extend', 'cycle.close', 'cycle.reopen',
                'cycle.publish', 'cycle.republish', 'cycle.revoke', 'cycle.archive', 'cycle.relax', 'cycle.edit', 'cycle.visibility', 'cycle.releaseAll', 'project.release', 'project.unrelease',
-               'certificates.issue', 'certificates.revoke', 'assignment.waive', 'evaluation.moderate']
+               'certificates.issue', 'certificates.revoke', 'certificates.signers', 'assignment.waive', 'evaluation.moderate']
           && str(request.resource.data.cycleId, 1, 100)
           && linkedToTransition(request.resource.data)
           && str(request.resource.data.target, 0, 300)

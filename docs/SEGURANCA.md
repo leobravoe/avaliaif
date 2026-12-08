@@ -760,6 +760,7 @@ A emissão de certificados abre a primeira leitura sem login do projeto. Superf�
 | Descobrir e-mails de alunos pela validação | O e-mail fica só em `certificateHolders`, legível pelo dono e pelo próprio aluno | Idem: validação sem login não recebe e-mail |
 | Servidor forjar colocação, nome ou autor | O certificado é cruzado com o resultado publicado e a matrícula (`getAfter` do titular, `audienceEmails`, `rank` ou `categoryRank`, limite `topN`) | Idem: outra posição, não autor e outro nome recusados |
 | Assinar em nome de outra pessoa | Cada assinatura só grava a chave do próprio uid, com nome e e-mail iguais aos do token e `request.time` | Idem: coassinatura |
+| Co-servidor assinar sem ter sido escolhido ou mudar quem assina | Só e-mails de `signers` coassinam; a lista (1 a 3 servidores da turma, sem repetição, com quem emite) só muda pelo responsável ou por quem emitiu, com auditoria `certificates.signers` ligada à transição, e a troca só retira assinaturas, nunca acrescenta | `certificados.test.ts`, "assinantes escolhidos": não escolhido recusado, lista forjada recusada, troca auditada, limite de 3, emissão antiga sem lista |
 | Certificado continuar válido depois de mudar a nota | Republicar ou revogar exige que a emissão já esteja revogada; a interface revoga antes, com auditoria | Idem: republicação e revogação |
 
 Lacuna residual: um PDF pode ser editado por quem o recebe. Por isso a autenticidade vale pela página de validação, não pelo arquivo, e o rodapé do certificado diz isso.

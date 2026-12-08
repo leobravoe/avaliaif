@@ -111,6 +111,7 @@ const AUDIT_ACTIONS = [
   'project.unrelease',
   'certificates.issue',
   'certificates.revoke',
+  'certificates.signers',
   'assignment.waive',
   'evaluation.moderate',
 ] as const

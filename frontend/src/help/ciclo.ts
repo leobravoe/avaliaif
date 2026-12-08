@@ -698,7 +698,7 @@ const emitirCertificados: HelpTopic = {
       heading: 'Assinatura',
       items: [
         'Seu nome vem da conta Google; o cargo ou a função (ex.: "Professor da unidade curricular") é o que você digitar.',
-        `Outros servidores da turma podem acrescentar a própria assinatura depois, até ${MAX_CERTIFICATE_SIGNATURES} no total. Os PDFs baixados depois disso já trazem todas as assinaturas.`,
+        `Ao emitir, você escolhe até ${MAX_CERTIFICATE_SIGNATURES} servidores da turma para assinar, contando você. Os escolhidos assinam depois, cada um com a própria conta; os PDFs baixados a partir daí já trazem as assinaturas feitas.`,
         'O sistema confere cada certificado com a versão publicada: posição, projeto e autoria não podem ser alterados, nem por você.',
       ],
     },
@@ -712,7 +712,31 @@ const emitirCertificados: HelpTopic = {
     },
     { text: 'O certificado é um reconhecimento da atividade na unidade curricular, emitido pelo AvaliaIF; não substitui certificados do SIGAA nem registros acadêmicos.' },
   ],
-  related: () => [certificados, centralPublicacao],
+  related: () => [assinantesCertificados, certificados, centralPublicacao],
+}
+
+const assinantesCertificados: HelpTopic = {
+  title: 'Quem assina os certificados',
+  summary: `Até ${MAX_CERTIFICATE_SIGNATURES} servidores da turma (o responsável e os co-servidores) assinam os certificados. Só quem foi escolhido pode assinar, e só as assinaturas feitas aparecem no PDF.`,
+  blocks: [
+    {
+      heading: 'Escolha',
+      items: [
+        'Quem emite sempre assina. Marque os outros servidores que devem assinar; a lista vem do responsável e dos co-servidores cadastrados em Dados da turma.',
+        'Cada escolhido assina com a própria conta Google: o nome vem da conta e o cargo é o que ele digitar. Ninguém assina por outra pessoa.',
+        'Enquanto alguém não assina, a assinatura dele fica pendente e não aparece no PDF. Ele vê o aviso "Certificados aguardando sua assinatura" em Minhas turmas.',
+      ],
+    },
+    {
+      heading: 'Alterar depois',
+      items: [
+        'O responsável pela turma e quem emitiu podem trocar os assinantes em "Alterar assinantes…", com registro na auditoria.',
+        'Retirar alguém que já assinou remove a assinatura dele dos PDFs baixados daí em diante. Os certificados continuam válidos, com o mesmo código.',
+      ],
+    },
+    { text: 'Exemplo: ao emitir, marque você e a coordenadora do curso. Ela vê o aviso, assina, e os PDFs passam a ter as duas assinaturas.' },
+  ],
+  related: () => [emitirCertificados],
 }
 
 const ajudaCiclo = {
@@ -778,6 +802,7 @@ const ajudaCiclo = {
   testarVisibilidade,
   certificados,
   emitirCertificados,
+  assinantesCertificados,
 } satisfies Record<string, HelpTopic>
 
 export { ajudaCiclo }

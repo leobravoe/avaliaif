@@ -7,7 +7,8 @@
  * fora, para mostrar os recortes por público retidos juntos (SEG-07); o p2 recebe três.
  * A turma fica visível em "Encontrar turmas", com pedidos de inclusão pendentes de fora02 e
  * fora03 (fora01 ainda pode pedir). Um segundo ciclo libera as avaliações por projeto: p1 e p2
- * liberados, os demais aguardando a apresentação.
+ * liberados, os demais aguardando a apresentação. O terceiro ciclo tem certificados emitidos por
+ * prof, com coprof@ifsc.edu.br (co-servidor) escolhido como assinante e ainda pendente.
  */
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -27,6 +28,7 @@ import {
   publishResults,
   requestToJoin,
   saveEvaluation,
+  setClassEditors,
   setClassListed,
   setProjectRelease,
   savePublicEvaluation,
@@ -174,7 +176,11 @@ it('popula os emuladores', async () => {
   await closeCycle(staffDb, staff, classId, mostraId)
   await calculateReview(staffDb, staff, classId, mostraId)
   await publishResults(staffDb, staff, classId, mostraId, { reason: '' })
-  await issueCertificates(staffDb, staff, classId, mostraId, { name: 'prof', role: 'Professor da unidade curricular' })
+  // Co-servidor escolhido para assinar junto: a assinatura dele fica pendente.
+  const coStaffEmail = 'coprof@ifsc.edu.br'
+  await googleAccount(coStaffEmail)
+  await setClassEditors(staffDb, staff, classId, [coStaffEmail])
+  await issueCertificates(staffDb, staff, classId, mostraId, { name: 'prof', role: 'Professor da unidade curricular' }, [staffEmail, coStaffEmail])
 
   // Diretório de turmas e pedidos de inclusão pendentes.
   await setClassListed(staffDb, classId, true)

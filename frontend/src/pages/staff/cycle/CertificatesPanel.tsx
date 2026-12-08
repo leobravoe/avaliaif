@@ -9,6 +9,9 @@ import {
   MIN_CERTIFICATE_REASON,
   type PublicationDoc,
   certificateSettingsOf,
+  classServers,
+  normalizeEmail,
+  signerStatuses,
   formatCertificateCode,
   rankLabel,
 } from '@avaliaif/shared'
@@ -22,6 +25,7 @@ import {
   listCycleCertificates,
   revokeCertificate,
   revokeCertificateIssue,
+  updateCertificateSigners,
 } from '../../../services/operations.ts'
 import { downloadCertificatePdf } from '../../../certificates/pdf.ts'
 import { certificateView } from '../../../certificates/view.ts'
@@ -61,7 +65,53 @@ const CertificateSettingsFields = ({ value, onChange, helpNote, disabled }: {
   )
 }
 
-type Dialog = { kind: 'revokeAll' } | { kind: 'revokeOne'; code: string; name: string } | null
+type Dialog = { kind: 'revokeAll' } | { kind: 'revokeOne'; code: string; name: string } | { kind: 'signers' } | null
+
+/** Cargo lembrado no navegador, para quem assina várias emissões. */
+const ROLE_KEY = 'avaliaif:cargo-certificado'
+const rememberedRole = () => {
+  try {
+    return localStorage.getItem(ROLE_KEY) ?? ''
+  } catch {
+    return ''
+  }
+}
+const rememberRole = (role: string) => {
+  try {
+    localStorage.setItem(ROLE_KEY, role.trim())
+  } catch {
+    // Navegador sem armazenamento local (ex.: modo privado restrito): o cargo só não fica lembrado.
+  }
+}
+
+/** Escolha de quem assina: os servidores da turma, até o limite; quem emite fica sempre marcado. */
+const SignerPicker = ({ servers, value, onChange, locked, signedEmails = [] }: {
+  servers: string[]
+  value: string[]
+  onChange: (value: string[]) => void
+  /** E-mail que não pode sair da lista (quem está emitindo). */
+  locked?: string
+  signedEmails?: string[]
+}) => {
+  const full = value.length >= MAX_CERTIFICATE_SIGNATURES
+  return (
+    <div className="space-y-1.5">
+      {servers.map((email, index) => {
+        const checked = value.includes(email)
+        const isLocked = email === locked
+        const hint = isLocked ? 'Você assina ao emitir.' : signedEmails.includes(email) ? (checked ? 'Já assinou.' : 'Já assinou; desmarcar retira a assinatura.') : undefined
+        return (
+          <Checkbox key={email} label={email} hint={hint} checked={checked} disabled={isLocked || (!checked && full)}
+            help={index === 0 ? ajudaCiclo.assinantesCertificados : undefined}
+            onChange={(on) => onChange(on ? [...value, email] : value.filter((item) => item !== email))} />
+        )
+      })}
+      <p className="text-xs text-slate-500">
+        {full ? `Limite de ${MAX_CERTIFICATE_SIGNATURES} assinaturas atingido.` : `Até ${MAX_CERTIFICATE_SIGNATURES} servidores. Os marcados assinam depois, cada um com a própria conta.`}
+      </p>
+    </div>
+  )
+}
 
 /** Emissão, coassinatura e revogação dos certificados da publicação ativa. */
 const CertificatesPanel = ({ context, activePublication }: { context: CycleContext; activePublication: (PublicationDoc<Timestamp> & { id: string }) | undefined }) => {
@@ -71,7 +121,11 @@ const CertificatesPanel = ({ context, activePublication }: { context: CycleConte
   const signerName = user?.displayName?.trim() ?? ''
   const data = useAsync(() => listCycleCertificates(db, classId, cycleId, cycle.certificateIssueId), [classId, cycleId, cycle.certificateIssueId])
   const action = useAction()
-  const [role, setRole] = useState('')
+  const [role, setRole] = useState(rememberedRole)
+  const me = normalizeEmail(actor.email)
+  const servers = classServers(context.turma)
+  const [chosen, setChosen] = useState<string[]>([me])
+  const [draftSigners, setDraftSigners] = useState<string[]>([])
   const [missing, setMissing] = useState<string[]>([])
   const [dialog, setDialog] = useState<Dialog>(null)
   const [reason, setReason] = useState('')
@@ -81,8 +135,12 @@ const CertificatesPanel = ({ context, activePublication }: { context: CycleConte
   if (!enabled && !planned.enabled && !cycle.certificateIssueId) return null
   const issue = data.data?.issue ?? null
   const items = data.data?.items ?? []
-  const signatures = issue ? Object.entries(issue.signatures).sort(([, a], [, b]) => (a.signedAt?.toMillis() ?? 0) - (b.signedAt?.toMillis() ?? 0)) : []
+  const statuses = issue ? signerStatuses(issue) : []
   const signed = issue ? Object.hasOwn(issue.signatures, actor.uid) : false
+  const signedCount = issue ? Object.keys(issue.signatures).length : 0
+  const canSign = issue !== null && !signed && (issue.signers ? issue.signers.includes(me) : signedCount < MAX_CERTIFICATE_SIGNATURES)
+  const canChangeSigners = issue !== null && (context.turma.ownerUid === actor.uid || issue.createdBy === actor.uid)
+  const signedEmails = issue ? Object.values(issue.signatures).map((signature) => normalizeEmail(signature.email)) : []
   const roleOk = role.trim().length >= 2
 
   const after = async () => {
@@ -90,24 +148,28 @@ const CertificatesPanel = ({ context, activePublication }: { context: CycleConte
     await data.reload()
   }
   const emit = () => void action.run('emitir', async () => {
-    const outcome = await issueCertificates(db, actor, classId, cycleId, { name: signerName, role })
+    const outcome = await issueCertificates(db, actor, classId, cycleId, { name: signerName, role }, issue ? undefined : chosen)
+    rememberRole(role)
     setMissing(outcome.missingNames)
     await after()
     return outcome
   }, issue ? 'Emissão atualizada. Os certificados que faltavam foram criados.' : 'Certificados assinados e emitidos. Os alunos já podem baixá-los na tela de resultados.')
   const coSign = () => void action.run('coassinar', async () => {
     await coSignCertificates(db, actor, issue!.id, { name: signerName, role })
+    rememberRole(role)
     await data.reload()
   }, 'Sua assinatura foi acrescentada. Os PDFs baixados a partir de agora trazem todas as assinaturas.')
   const confirm = () => {
     if (!dialog) return
     void action.run(dialog.kind, async () => {
-      if (dialog.kind === 'revokeAll') await revokeCertificateIssue(db, actor, classId, cycleId, reason)
+      if (dialog.kind === 'signers') await updateCertificateSigners(db, actor, classId, cycleId, issue!.id, draftSigners, reason)
+      else if (dialog.kind === 'revokeAll') await revokeCertificateIssue(db, actor, classId, cycleId, reason)
       else await revokeCertificate(db, dialog.code, reason)
       setDialog(null)
       setReason('')
       await after()
-    }, dialog.kind === 'revokeAll' ? 'Certificados revogados. A validação passa a mostrá-los como revogados.' : 'Certificado revogado.')
+    }, dialog.kind === 'signers' ? 'Assinantes alterados. Os PDFs baixados a partir de agora seguem a nova lista.'
+      : dialog.kind === 'revokeAll' ? 'Certificados revogados. A validação passa a mostrá-los como revogados.' : 'Certificado revogado.')
   }
 
   return (
@@ -145,6 +207,10 @@ const CertificatesPanel = ({ context, activePublication }: { context: CycleConte
                   <Input id={id} aria-describedby={describedBy} value={role} maxLength={120} onChange={(event) => setRole(event.target.value)} />
                 )}</Field>
               </div>
+              <div>
+                <h3 className="mb-1 font-semibold">Quem assina</h3>
+                <SignerPicker servers={servers} value={chosen} onChange={setChosen} locked={me} />
+              </div>
               <Button busy={action.busy === 'emitir'} disabled={!roleOk || !signerName} onClick={emit}>Assinar e emitir certificados</Button>
             </>
           )}
@@ -152,14 +218,34 @@ const CertificatesPanel = ({ context, activePublication }: { context: CycleConte
       ) : (
         <div className="space-y-4 text-sm">
           <div>
-            <h3 className="mb-1 font-semibold">Assinaturas ({signatures.length}/{MAX_CERTIFICATE_SIGNATURES})</h3>
+            <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+              <h3 className="font-semibold">Assinaturas ({signedCount}/{issue.signers?.length ?? MAX_CERTIFICATE_SIGNATURES})</h3>
+              {canChangeSigners && (
+                <Button variant="ghost" onClick={() => { setDraftSigners(issue.signers ?? signedEmails); setDialog({ kind: 'signers' }) }}>Alterar assinantes…</Button>
+              )}
+            </div>
             <ul className="space-y-1">
-              {signatures.map(([uid, signature]) => (
-                <li key={uid}>{signature.name}, {signature.role} <span className="text-slate-600">— {signature.email}, {formatDateTime(signature.signedAt)}</span></li>
+              {statuses.map((status) => (
+                <li key={status.email} className="flex flex-wrap items-center gap-2">
+                  {status.signature ? (
+                    <>
+                      <Badge tone="success">Assinou</Badge>
+                      <span>{status.signature.name}, {status.signature.role} <span className="text-slate-600">— {status.email}{status.signature.signedAt ? `, ${formatDateTime(status.signature.signedAt)}` : ''}</span></span>
+                    </>
+                  ) : (
+                    <>
+                      <Badge tone="pending">Pendente</Badge>
+                      <span className="text-slate-600">{status.email}{status.email === me ? ' (você)' : ''}</span>
+                    </>
+                  )}
+                </li>
               ))}
             </ul>
           </div>
-          {!signed && signatures.length < MAX_CERTIFICATE_SIGNATURES && (
+          {canSign && issue.signers?.includes(me) && (
+            <Alert tone="pending" title="Aguardando sua assinatura">Você foi escolhido para assinar estes certificados. Informe seu cargo ou função e clique em "Assinar também".</Alert>
+          )}
+          {canSign && (
             <div className="flex flex-wrap items-end gap-2 rounded-lg border border-slate-200 p-3">
               <div className="min-w-60 flex-1">
                 <Field label="Seu cargo ou função para coassinar">{(id) => <Input id={id} value={role} maxLength={120} onChange={(event) => setRole(event.target.value)} />}</Field>
@@ -200,14 +286,33 @@ const CertificatesPanel = ({ context, activePublication }: { context: CycleConte
         </div>
       )}
 
-      <Modal title={dialog?.kind === 'revokeAll' ? 'Revogar todos os certificados' : 'Revogar certificado'} help={ajudaCiclo.emitirCertificados} open={dialog !== null}
+      <Modal title="Alterar assinantes" help={ajudaCiclo.assinantesCertificados} open={dialog?.kind === 'signers'}
+        onClose={() => { setDialog(null); setReason('') }} busy={action.busy === 'signers'} dirty={reason.trim() !== '' || draftSigners.join() !== (issue?.signers ?? signedEmails).join()} footer={
+          <>
+            <Button variant="secondary" onClick={() => { setDialog(null); setReason('') }}>Cancelar</Button>
+            <Button busy={action.busy === 'signers'} disabled={draftSigners.length === 0} onClick={confirm}>Salvar assinantes</Button>
+          </>
+        }>
+        {dialog?.kind === 'signers' && (
+          <div className="space-y-3 text-sm">
+            <SignerPicker servers={[...new Set([...servers, ...draftSigners])]} value={draftSigners} onChange={setDraftSigners} signedEmails={signedEmails} />
+            {signedEmails.some((email) => !draftSigners.includes(email)) && (
+              <Alert tone="pending">Quem já assinou e for desmarcado terá a assinatura retirada dos PDFs baixados daqui em diante.</Alert>
+            )}
+            <Field label="Motivo (opcional, registrado na auditoria)">{(id) => <Input id={id} value={reason} maxLength={300} onChange={(event) => setReason(event.target.value)} />}</Field>
+            {action.error && <Alert tone="danger">{action.error}</Alert>}
+          </div>
+        )}
+      </Modal>
+
+      <Modal title={dialog?.kind === 'revokeAll' ? 'Revogar todos os certificados' : 'Revogar certificado'} help={ajudaCiclo.emitirCertificados} open={dialog !== null && dialog.kind !== 'signers'}
         onClose={() => { setDialog(null); setReason('') }} busy={dialog !== null && action.busy === dialog.kind} dirty={reason.trim() !== ''} footer={
           <>
             <Button variant="secondary" onClick={() => { setDialog(null); setReason('') }}>Cancelar</Button>
             <Button variant="danger" busy={dialog !== null && action.busy === dialog.kind} disabled={reason.trim().length < MIN_CERTIFICATE_REASON} onClick={confirm}>Confirmar</Button>
           </>
         }>
-        {dialog && (
+        {dialog && dialog.kind !== 'signers' && (
           <div className="space-y-3 text-sm">
             <p>
               {dialog.kind === 'revokeAll'
