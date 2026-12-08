@@ -17,12 +17,23 @@ const GREEN_DARK: Rgb = [38, 118, 35]
 const INK: Rgb = [33, 37, 41]
 const MUTED: Rgb = [100, 108, 116]
 const REVOKED: Rgb = [201, 12, 15]
-/** Ouro, prata e bronze para os três primeiros; verde para as demais posições. */
-const MEDAL: Record<number, Rgb> = { 1: [196, 154, 34], 2: [140, 150, 160], 3: [170, 104, 58] }
+/** Metal da medalha: ouro, prata e bronze; do 4º lugar em diante, azul-aço (contrasta com a faixa verde). */
+interface Metal {
+  base: Rgb
+  light: Rgb
+  dark: Rgb
+}
+const MEDALS: Record<number, Metal> = {
+  1: { base: [214, 168, 48], light: [242, 210, 116], dark: [146, 104, 18] },
+  2: { base: [170, 176, 184], light: [220, 224, 230], dark: [106, 112, 122] },
+  3: { base: [186, 116, 62], light: [226, 164, 110], dark: [118, 66, 28] },
+}
+const STEEL: Metal = { base: [80, 122, 164], light: [140, 178, 214], dark: [40, 70, 106] }
 
 const PAGE = { width: 297, height: 210 }
 const BAND = 78
-const MAIN = { left: 94, right: 280 }
+/** Área de texto centrada no branco entre a faixa (78 mm) e a faixa fina da direita (290 mm). */
+const MAIN = { left: 94, right: 274 }
 
 const dataUrlOf = async (url: string): Promise<string> => {
   const blob = await (await fetch(url)).blob()
@@ -126,21 +137,122 @@ const drawRichParagraph = (pdf: JsPDF, runs: TextRun[], x: number, y: number, wi
   return y + (lines.length - 1) * lineHeight
 }
 
-const drawMedal = (pdf: JsPDF, rank: number, cx: number, cy: number) => {
-  const color = MEDAL[rank] ?? IFSC_GREEN
-  // Fitas.
-  pdf.setFillColor(...GREEN_DARK)
-  pdf.triangle(cx - 6, cy + 4, cx - 1, cy + 4, cx - 7.5, cy + 15, 'F')
-  pdf.triangle(cx + 1, cy + 4, cx + 6, cy + 4, cx + 7.5, cy + 15, 'F')
-  pdf.setFillColor(...color)
-  pdf.circle(cx, cy, 8.5, 'F')
-  pdf.setDrawColor(255, 255, 255)
-  pdf.setLineWidth(0.6)
-  pdf.circle(cx, cy, 6.8, 'S')
-  pdf.setTextColor(255, 255, 255)
+/** Polígono fechado a partir de pontos absolutos. */
+const polygon = (pdf: JsPDF, points: Array<[number, number]>) => {
+  const [first, ...rest] = points
+  let [px, py] = first!
+  const deltas = rest.map(([x, y]) => {
+    const delta: [number, number] = [x - px, y - py]
+    px = x
+    py = y
+    return delta
+  })
+  pdf.lines(deltas, first![0], first![1], [1, 1], 'F', true)
+}
+
+const star = (pdf: JsPDF, cx: number, cy: number, outer: number) => {
+  const points: Array<[number, number]> = []
+  for (let i = 0; i < 10; i++) {
+    const radius = i % 2 === 0 ? outer : outer * 0.45
+    const angle = -Math.PI / 2 + (i * Math.PI) / 5
+    points.push([cx + Math.cos(angle) * radius, cy + Math.sin(angle) * radius])
+  }
+  polygon(pdf, points)
+}
+
+/** Folha em forma de lente, da base até a ponta. */
+const leaf = (pdf: JsPDF, bx: number, by: number, angle: number, length: number, width: number) => {
+  const ux = Math.cos(angle)
+  const uy = Math.sin(angle)
+  const steps = 6
+  const left: Array<[number, number]> = []
+  const right: Array<[number, number]> = []
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps
+    const half = (Math.sin(Math.PI * t) * width) / 2
+    const x = bx + ux * length * t
+    const y = by + uy * length * t
+    left.push([x - uy * half, y + ux * half])
+    right.push([x + uy * half, y - ux * half])
+  }
+  polygon(pdf, [...left, ...right.reverse().slice(1, -1)])
+}
+
+/** Ramo de louro em arco: haste fina e pares de folhas inclinadas, crescendo de baixo para cima. */
+const laurel = (pdf: JsPDF, cx: number, cy: number, radius: number, from: number, to: number, k: number) => {
+  const dir = Math.sign(to - from)
+  const steps = 24
+  const stem: Array<[number, number]> = []
+  for (let i = 0; i <= steps; i++) {
+    const angle = from + ((to - from) * i) / steps
+    stem.push([cx + Math.cos(angle) * radius, cy + Math.sin(angle) * radius])
+  }
+  pdf.setLineWidth(0.16 * k)
+  for (let i = 1; i < stem.length; i++) pdf.line(stem[i - 1]![0], stem[i - 1]![1], stem[i]![0], stem[i]![1])
+  const leaves = 6
+  for (let i = 0; i < leaves; i++) {
+    const angle = from + ((to - from) * (i + 0.6)) / leaves
+    const px = cx + Math.cos(angle) * radius
+    const py = cy + Math.sin(angle) * radius
+    // Direção do ramo (tangente) e inclinação das folhas para fora e para dentro.
+    const tangent = angle + (dir * Math.PI) / 2
+    const size = 1 - i * 0.05
+    leaf(pdf, px, py, tangent - dir * 0.75, 1.9 * k * size, 0.8 * k * size)
+    leaf(pdf, px, py, tangent + dir * 0.55, 1.6 * k * size, 0.7 * k * size)
+  }
+  // Folha na ponta do ramo.
+  leaf(pdf, stem[stem.length - 1]![0], stem[stem.length - 1]![1], to + (dir * Math.PI) / 2, 1.5 * k, 0.65 * k)
+}
+
+/** Disco com borda ondulada (roseta). */
+const rosette = (pdf: JsPDF, cx: number, cy: number, k: number) => {
+  const lobes = 16
+  for (let i = 0; i < lobes; i++) {
+    const angle = (i / lobes) * Math.PI * 2
+    pdf.circle(cx + Math.cos(angle) * 8.3 * k, cy + Math.sin(angle) * 8.3 * k, 1.85 * k, 'F')
+  }
+  pdf.circle(cx, cy, 8.6 * k, 'F')
+}
+
+/** Medalha no estilo de premiação: roseta metálica, fitas cruzadas, louros, estrelas e a posição gravada. */
+const drawMedal = (pdf: JsPDF, rank: number, cx: number, cy: number, k = 1) => {
+  const metal = MEDALS[rank] ?? STEEL
+  // Fitas cruzadas atrás da medalha, com ponta em V e uma dobra mais clara.
+  for (const side of [1, -1]) {
+    const x = (dx: number) => cx + side * dx * k
+    const y = (dy: number) => cy + dy * k
+    pdf.setFillColor(...metal.dark)
+    polygon(pdf, [[x(-3.5), y(2)], [x(2), y(2)], [x(-2.2), y(20)], [x(-5), y(17.6)], [x(-8), y(20)]])
+    pdf.setFillColor(...metal.base)
+    polygon(pdf, [[x(-1.2), y(2)], [x(2), y(2)], [x(-2.2), y(20)], [x(-3.6), y(18.8)]])
+  }
+  // Sombra, borda e relevo do disco.
+  pdf.setFillColor(...metal.dark)
+  rosette(pdf, cx + 0.35 * k, cy + 0.45 * k, k)
+  pdf.setFillColor(...metal.base)
+  rosette(pdf, cx, cy, k)
+  pdf.setFillColor(...metal.light)
+  pdf.circle(cx - 0.2 * k, cy - 0.2 * k, 6.9 * k, 'F')
+  pdf.setFillColor(...metal.dark)
+  pdf.circle(cx + 0.15 * k, cy + 0.15 * k, 6.7 * k, 'F')
+  pdf.setFillColor(...metal.base)
+  pdf.circle(cx, cy, 6.5 * k, 'F')
+  // Louros, estrelas e número em baixo-relevo.
+  pdf.setFillColor(...metal.dark)
+  pdf.setDrawColor(...metal.dark)
+  laurel(pdf, cx, cy, 5.1 * k, (110 * Math.PI) / 180, (222 * Math.PI) / 180, k)
+  laurel(pdf, cx, cy, 5.1 * k, (70 * Math.PI) / 180, (-42 * Math.PI) / 180, k)
+  star(pdf, cx, cy - 4.5 * k, 0.95 * k)
+  star(pdf, cx - 1.7 * k, cy - 4.1 * k, 0.6 * k)
+  star(pdf, cx + 1.7 * k, cy - 4.1 * k, 0.6 * k)
+  const label = `${rank}º`
   pdf.setFont('helvetica', 'bold')
-  pdf.setFontSize(rank >= 10 ? 12 : 15)
-  pdf.text(`${rank}º`, cx, cy + 2, { align: 'center' })
+  pdf.setFontSize((rank >= 10 ? 12 : 17) * k)
+  const baseline = cy + 2.3 * k
+  pdf.setTextColor(...metal.light)
+  pdf.text(label, cx + 0.2 * k, baseline + 0.2 * k, { align: 'center' })
+  pdf.setTextColor(...metal.dark)
+  pdf.text(label, cx, baseline, { align: 'center' })
 }
 
 const drawSignatures = (pdf: JsPDF, signatures: CertificateView['issue']['signatures'], y: number) => {
@@ -216,6 +328,8 @@ const buildCertificatePdf = async (view: CertificateView): Promise<JsPDF> => {
   })
   drawBand(pdf)
   drawLogo(pdf, logo, view.issue.campus)
+  // Medalha da posição na faixa, acima da marca.
+  drawMedal(pdf, view.rank, BAND / 2, 48, 2.3)
 
   const center = (MAIN.left + MAIN.right) / 2
   pdf.setTextColor(...INK)
@@ -227,18 +341,17 @@ const buildCertificatePdf = async (view: CertificateView): Promise<JsPDF> => {
   pdf.setDrawColor(...IFSC_GREEN)
   pdf.setLineWidth(0.8)
   pdf.line(center - 22, 41, center + 22, 41)
-  drawMedal(pdf, view.rank, center, 55)
 
   pdf.setTextColor(...INK)
   pdf.setFontSize(12.5)
-  const bodyEnd = drawRichParagraph(pdf, certificateText({ ...view, ...view.issue, campus: view.issue.campus }), MAIN.left, 82, MAIN.right - MAIN.left, 7.2)
+  const bodyEnd = drawRichParagraph(pdf, certificateText({ ...view, ...view.issue, campus: view.issue.campus }), MAIN.left, 66, MAIN.right - MAIN.left, 7.2)
 
   const city = campusLabel(view.issue.campus).replace(/^Câmpus\s+/, '') || 'Santa Catarina'
   pdf.setFont('helvetica', 'normal')
   pdf.setFontSize(11)
-  pdf.text(`${city}, ${longDate(view.issue.createdAt)}.`, MAIN.right, Math.max(bodyEnd + 13, 128), { align: 'right' })
+  pdf.text(`${city}, ${longDate(view.issue.createdAt)}.`, MAIN.right, Math.max(bodyEnd + 14, 118), { align: 'right' })
 
-  drawSignatures(pdf, view.issue.signatures, Math.max(bodyEnd + 30, 150))
+  drawSignatures(pdf, view.issue.signatures, Math.max(bodyEnd + 32, 145))
   drawFooter(pdf, view, qr)
   if (!view.valid) drawRevoked(pdf, view.revokedReason)
   return pdf
