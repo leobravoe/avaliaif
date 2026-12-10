@@ -37,8 +37,10 @@ const render = (view: CertificateView) => {
       const charSpace = (pdf as unknown as { getCharSpace(): number }).getCharSpace()
       lines.forEach((content, index) => {
         if (!content.trim()) return
-        const width = pdf.getTextWidth(content) + charSpace * Math.max(0, content.length - 1)
-        const left = options?.align === 'center' ? x - width / 2 : options?.align === 'right' ? x - width : x
+        // Como no jsPDF: o alinhamento usa a largura sem o espaçamento entre letras.
+        const base = pdf.getTextWidth(content)
+        const width = base + charSpace * Math.max(0, content.length - 1)
+        const left = options?.align === 'center' ? x - base / 2 : options?.align === 'right' ? x - base : x
         const baseline = y + index * step
         boxes.push({ kind: 'text', label: content, x1: left, x2: left + width, y1: baseline - 0.8 * size, y2: baseline + 0.21 * size })
       })
@@ -241,6 +243,13 @@ describe('layout do PDF do certificado', () => {
     const { boxes } = render(view())
     const stamp = boxes.find((box) => box.kind === 'stamp')!
     expect(problems([...boxes, { kind: 'text', label: 'invasor', x1: stamp.x1 - 3, x2: stamp.x1 + 3, y1: stamp.y1 + 1, y2: stamp.y1 + 3 }])).not.toEqual([])
+  })
+
+  it('o título fica centrado na área branca, entre a faixa e a faixa fina da direita', () => {
+    const { boxes } = render(view())
+    const title = boxes.find((box) => box.label === 'CERTIFICADO')!
+    // A última letra não leva espaçamento depois dela.
+    expect((title.x1 + title.x2) / 2).toBeCloseTo((BAND + PAGE.width - 7) / 2, 1)
   })
 
   it('textos curtos usam o layout padrão', () => {

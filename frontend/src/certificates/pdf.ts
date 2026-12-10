@@ -8,6 +8,7 @@ import type { jsPDF as JsPDF } from 'jspdf'
 import { campusLabel, certificateText, formatCertificateCode, longDate, rankLabel, signerLogin, stampDateTime, type TextRun } from '@avaliaif/shared'
 import logoUrl from '../assets/certificado/ifsc-vertical-branco.png'
 import { type CertificateView, validationDisplayUrl, validationUrl } from './view.ts'
+import { SEAL, STAMP_GEOMETRY, SYMBOL_ROWS } from './stampGeometry.ts'
 
 type Rgb = [number, number, number]
 
@@ -296,21 +297,17 @@ const SIGNATURE = { nameSize: 10, roleSize: 9, nameLine: 4.2, roleLine: 3.8 }
 
 /**
  * Carimbo de assinatura acima da linha, no modelo dos documentos assinados do IFSC: quadro com o
- * símbolo e a sigla, selo com fitas e, à direita, cinco linhas de texto. Medidas em mm na escala 1;
- * com três colunas o carimbo encolhe para caber.
+ * símbolo e a sigla, selo com fitas e, à direita, cinco linhas de texto. Medidas em mm na escala 1
+ * (geometria em `stampGeometry.ts`); com três colunas o carimbo encolhe se não couber.
  */
 const STAMP = {
-  width: 56,
-  height: 14.8,
+  ...STAMP_GEOMETRY,
+  /** Ícone e a área de texto (37 mm cabem as linhas de 6 pt). */
+  width: STAMP_GEOMETRY.textX + 37,
   /** Espaço entre a base do carimbo (ponta das fitas) e a linha da assinatura. */
   gap: 1.2,
-  frame: { width: 10.3, height: 12 },
-  seal: { cx: 9.9, cy: 9.5 },
-  textX: 14.5,
   textSize: 6,
   minTextSize: 4.5,
-  /** Linhas de base, a partir do topo do carimbo. */
-  baselines: [2.5, 6.3, 8.7, 11.2, 13.8],
 }
 
 interface Stamp {
@@ -352,17 +349,17 @@ const measureStamp = (pdf: JsPDF, signature: CertificateView['issue']['signature
   return { k, fontSize, lines, width: STAMP.textX * k + textWidth, url: preview ? null : validationUrl(view.code), preview }
 }
 
-/** Símbolo do IFSC: círculo vermelho e quadrados verdes em fileiras de 3, 2, 3 e 2. */
-const drawIfscSymbol = (pdf: JsPDF, x: number, y: number, cell: number, gap: number, gray: boolean) => {
-  const pitch = cell + gap
-  const rows = [3, 2, 3, 2]
-  rows.forEach((count, row) => {
+/** Símbolo do IFSC nas proporções da marca: círculo vermelho e quadrados verdes em fileiras de 3, 2, 3 e 2. */
+const drawIfscSymbol = (pdf: JsPDF, x: number, y: number, k: number, gray: boolean) => {
+  const { cell: side, pitch, circleRadius } = STAMP.symbol
+  const cell = side * k
+  SYMBOL_ROWS.forEach((count, row) => {
     for (let col = 0; col < count; col++) {
-      const cx = x + col * pitch
-      const cy = y + row * pitch
+      const cx = x + col * pitch * k
+      const cy = y + row * pitch * k
       if (row === 0 && col === 0) {
         pdf.setFillColor(...(gray ? MUTED : IFSC_RED))
-        pdf.circle(cx + cell / 2, cy + cell / 2, cell / 2, 'F')
+        pdf.circle(cx + cell / 2, cy + cell / 2, circleRadius * k, 'F')
       } else {
         pdf.setFillColor(...(gray ? STAMP_GRAY : IFSC_GREEN))
         pdf.rect(cx, cy, cell, cell, 'F')
@@ -372,7 +369,8 @@ const drawIfscSymbol = (pdf: JsPDF, x: number, y: number, cell: number, gap: num
 }
 
 /** Selo com borda ondulada, anel duplo, miolo verde e duas fitas em V. */
-const drawSeal = (pdf: JsPDF, cx: number, cy: number, k: number, gray: boolean) => {
+const drawSeal = (pdf: JsPDF, cx: number, cy: number, scale: number, gray: boolean) => {
+  const k = scale
   pdf.setDrawColor(...INK)
   pdf.setFillColor(255, 255, 255)
   pdf.setLineWidth(0.18 * k)
@@ -380,13 +378,13 @@ const drawSeal = (pdf: JsPDF, cx: number, cy: number, k: number, gray: boolean) 
   for (const side of [-1, 1]) {
     const point = (dx: number, dy: number): [number, number] => [cx + side * dx * k, cy + dy * k]
     // Da base do selo até a ponta, com o corte em V embaixo.
-    polygon(pdf, [point(0.2, 1.4), point(1.7, 1.1), point(2.7, 5.3), point(1.85, 4.55), point(1.0, 5.3)], 'FD')
+    polygon(pdf, [point(0.2, 1.4), point(1.7, 1.1), point(2.7, SEAL.ribbonTip), point(1.85, SEAL.ribbonTip - 0.75), point(1.0, SEAL.ribbonTip)], 'FD')
   }
   // Borda ondulada: lóbulos contornados e um disco branco por cima, que apaga os traços internos.
   const lobes = 14
   for (let i = 0; i < lobes; i++) {
     const angle = (i / lobes) * Math.PI * 2
-    pdf.circle(cx + Math.cos(angle) * 2.45 * k, cy + Math.sin(angle) * 2.45 * k, 0.62 * k, 'FD')
+    pdf.circle(cx + Math.cos(angle) * SEAL.lobeOrbit * k, cy + Math.sin(angle) * SEAL.lobeOrbit * k, SEAL.lobeRadius * k, 'FD')
   }
   pdf.circle(cx, cy, 2.5 * k, 'F')
   pdf.setLineWidth(0.22 * k)
@@ -406,12 +404,12 @@ const drawStamp = (pdf: JsPDF, column: SignatureColumn, lineY: number) => {
   pdf.setLineWidth(0.3 * k)
   pdf.setFillColor(255, 255, 255)
   pdf.rect(x0, y0, STAMP.frame.width * k, STAMP.frame.height * k, 'S')
-  drawIfscSymbol(pdf, x0 + 1.15 * k, y0 + 0.75 * k, 1.45 * k, 0.32 * k, stamp.preview)
+  drawIfscSymbol(pdf, x0 + STAMP.symbol.x * k, y0 + STAMP.symbol.y * k, k, stamp.preview)
   pdf.setTextColor(...(stamp.preview ? MUTED : INK))
   pdf.setFont('helvetica', 'bold')
-  pdf.setFontSize(5.6 * k)
-  pdf.text('IFSC', x0 + 1.05 * k, y0 + 10.4 * k)
-  drawSeal(pdf, x0 + STAMP.seal.cx * k, y0 + STAMP.seal.cy * k, k, stamp.preview)
+  pdf.setFontSize(STAMP.ifsc.size * k)
+  pdf.text('IFSC', x0 + STAMP.ifsc.x * k, y0 + STAMP.ifsc.baseline * k)
+  drawSeal(pdf, x0 + STAMP.seal.cx * k, y0 + STAMP.seal.cy * k, STAMP.seal.scale * k, stamp.preview)
   // Texto à direita, linha a linha (a prévia tem uma linha a menos e começa na segunda).
   pdf.setFont('helvetica', 'normal')
   pdf.setFontSize(stamp.fontSize)
@@ -606,8 +604,11 @@ const renderCertificate = (pdf: JsPDF, view: CertificateView, assets: Certificat
   pdf.setTextColor(...INK)
   pdf.setFont('helvetica', 'bold')
   pdf.setFontSize(32)
-  pdf.setCharSpace(1.5)
-  pdf.text('CERTIFICADO', center, 36, { align: 'center' })
+  // O jsPDF centra pela largura sem o espaçamento entre letras; o título é posicionado pela largura real.
+  const title = 'CERTIFICADO'
+  const titleSpacing = 1.5
+  pdf.setCharSpace(titleSpacing)
+  pdf.text(title, center - (pdf.getTextWidth(title) + titleSpacing * (title.length - 1)) / 2, 36)
   pdf.setCharSpace(0)
   pdf.setDrawColor(...IFSC_GREEN)
   pdf.setLineWidth(0.8)
