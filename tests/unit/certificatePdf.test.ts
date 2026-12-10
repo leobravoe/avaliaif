@@ -221,7 +221,8 @@ describe('layout do PDF do certificado', () => {
     const labels = boxes.filter((box) => box.kind === 'text').map((box) => box.label)
     expect(labels.filter((label) => label === 'Documento assinado eletronicamente')).toHaveLength(3)
     expect(labels).toContain('servidor0')
-    expect(labels).toContain('Data: 08/12/2026 14:30:00-0300')
+    // NOW é hora local da máquina; o horário exato é conferido em certificates.test.ts.
+    expect(labels.filter((label) => /^Data: \d{2}\/\d{2}\/\d{4} \d{2}:\d{2}:\d{2}-0300$/.test(label))).toHaveLength(3)
     expect(labels.filter((label) => label === 'leobravoe.github.io/validar')).toHaveLength(3)
     expect(labels.some((label) => /^Assinado eletronicamente em/.test(label))).toBe(false)
     const pdf = new TextDecoder('latin1').decode(output)
