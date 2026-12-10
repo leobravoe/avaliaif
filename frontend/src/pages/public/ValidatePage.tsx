@@ -15,7 +15,8 @@ import { db } from '../../config/firebase.ts'
 import { useAction, useAsync } from '../../hooks/useAsync.ts'
 import { getCertificateForValidation } from '../../services/operations.ts'
 import { downloadCertificatePdf } from '../../certificates/pdf.ts'
-import { type CertificateView, certificateView } from '../../certificates/view.ts'
+import { type CertificateView, certificateView, validationDisplayUrl } from '../../certificates/view.ts'
+import { SignatureStamp } from '../../components/certificates/SignatureStamp.tsx'
 import { Alert, Badge, Button, Field, Input, Spinner } from '../../components/ui/index.tsx'
 
 const Row = ({ label, children }: { label: string; children: ReactNode }) => (
@@ -54,9 +55,9 @@ const Result = ({ view }: { view: CertificateView }) => {
         <Row label="Período">{certificatePeriod(issue.startAt, issue.endAt)}</Row>
         <Row label="Instituição">Instituto Federal de Santa Catarina{campusLabel(issue.campus) ? ` – ${campusLabel(issue.campus)}` : ''}</Row>
         <Row label="Assinado eletronicamente por">
-          <ul className="space-y-1">
+          <ul className="flex flex-wrap gap-x-6 gap-y-4 pt-1">
             {issue.signatures.map((signature) => (
-              <li key={signature.email}>{signature.name}, {signature.role} <span className="font-normal text-slate-600">({signature.email}, em {shortDateTime(signature.signedAt)})</span></li>
+              <li key={signature.email}><SignatureStamp signature={signature} validationAddress={validationDisplayUrl()} /></li>
             ))}
           </ul>
         </Row>
