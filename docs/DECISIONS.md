@@ -392,6 +392,17 @@ Os campos, cards, indicadores e modais com regra não óbvia ganham um botão "?
 - **Textos por área, perto das telas:** os tópicos ficam em `frontend/src/help/` (ciclo, turma, aluno) e cada página importa os seus, então os textos vão para o chunk dela e não para o do login. Números e padrões vêm das constantes de `shared`; nomes e resumos das visibilidades passaram a `VISIBILITY_LABELS` e `VISIBILITY_SUMMARIES`, antes repetidos em quatro arquivos. O teste `help.test.ts` exige texto, títulos únicos, relacionados existentes, nenhum e-mail ou valor quebrado e o uso de cada tópico em alguma tela.
 - **Sem custo de cota:** os textos são estáticos; abrir a ajuda não lê nem grava no Firestore.
 
+## 09/12/2026 — Carimbo de assinatura nos certificados, no modelo dos documentos do IFSC
+
+Cada assinatura do certificado ganha, acima da linha, um carimbo no formato dos documentos assinados do IFSC: quadro com o símbolo e a sigla IFSC, selo com fitas e cinco linhas de texto ("Documento assinado eletronicamente", login, data com segundos e fuso, "Verifique as assinaturas em" e o endereço de validação). Motivo: dar ao certificado a aparência já familiar dos documentos assinados da instituição, pedida pelo responsável. Consequências:
+
+- **Assinatura eletrônica, não digital:** o texto diz "assinado eletronicamente" e aponta para a validação do AvaliaIF, nunca para `v.ifsc.edu.br`. O carimbo do IFSC diz "digitalmente" porque vem do sistema de assinatura da instituição; o AvaliaIF faz assinatura eletrônica simples (07/12/2026), e copiar o texto faria o certificado parecer conferido por um sistema que não o conhece.
+- **Sem CPF:** o AvaliaIF não coleta CPF. A segunda linha é o login (parte do e-mail antes do @), já público na página de validação; a data vem de `signedAt` (`request.time`), com o deslocamento do fuso de Brasília calculado pelo `Intl`.
+- **Abaixo da linha, só nome e cargo:** a frase "Assinado eletronicamente em…" saiu, porque a data está no carimbo. O layout reserva entre a data e a linha a altura do carimbo e uma folga de 4 mm; com três assinaturas, o carimbo cabe na coluna de 60 mm. O motivo da revogação passou para baixo do título, onde não encontra os carimbos.
+- **Desenho vetorial:** símbolo, quadro e selo são desenhados pelo jsPDF, sem imagem nova; o símbolo fica com cerca de 6 mm, abaixo dos 10 mm do Manual da Marca, como no carimbo oficial do IFSC. As duas últimas linhas são um link para a validação do certificado.
+- **Prévia:** carimbo em cinza, sem login, data nem link, com "Prévia sem validade".
+- **Validação:** a página `/validar` mostra o mesmo carimbo em SVG para cada assinatura, com nome, cargo e e-mail.
+
 ## 07/12/2026 — Assinantes dos certificados escolhidos na emissão, até 3
 
 Quem emite escolhe de 1 a 3 servidores da turma (responsável e co-servidores) para assinar, incluindo a si mesmo. Motivo: o certificado deve trazer quem de fato orientou a turma, e o controle de quem aparece fica com quem emite, não com qualquer co-servidor. O limite de 3 mantém as assinaturas legíveis no A4 paisagem, conferido pelo teste de sobreposição do PDF. Consequências:

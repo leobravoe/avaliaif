@@ -5,7 +5,7 @@
  * acima de 10 mm. O PDF apresenta os dados do registro; quem confere a autenticidade é a validação.
  */
 import type { jsPDF as JsPDF } from 'jspdf'
-import { campusLabel, certificateText, formatCertificateCode, longDate, rankLabel, shortDateTime, type TextRun } from '@avaliaif/shared'
+import { campusLabel, certificateText, formatCertificateCode, longDate, rankLabel, signerLogin, stampDateTime, type TextRun } from '@avaliaif/shared'
 import logoUrl from '../assets/certificado/ifsc-vertical-branco.png'
 import { type CertificateView, validationDisplayUrl, validationUrl } from './view.ts'
 
@@ -17,6 +17,10 @@ const GREEN_DARK: Rgb = [38, 118, 35]
 const INK: Rgb = [33, 37, 41]
 const MUTED: Rgb = [100, 108, 116]
 const REVOKED: Rgb = [201, 12, 15]
+/** Vermelho do círculo do símbolo do IFSC (amostrado do carimbo de assinatura do IFSC). */
+const IFSC_RED: Rgb = [200, 25, 30]
+/** Cinza do símbolo no carimbo da prévia. */
+const STAMP_GRAY: Rgb = [173, 181, 189]
 /** Metal da medalha: ouro, prata e bronze; do 4º lugar em diante, azul-aço (contrasta com a faixa verde). */
 interface Metal {
   base: Rgb
@@ -170,7 +174,7 @@ const fitLines = (pdf: JsPDF, text: string, width: number, max: number): string[
 }
 
 /** Polígono fechado a partir de pontos absolutos. */
-const polygon = (pdf: JsPDF, points: Array<[number, number]>) => {
+const polygon = (pdf: JsPDF, points: Array<[number, number]>, style: 'F' | 'FD' = 'F') => {
   const [first, ...rest] = points
   let [px, py] = first!
   const deltas = rest.map(([x, y]) => {
@@ -179,7 +183,7 @@ const polygon = (pdf: JsPDF, points: Array<[number, number]>) => {
     py = y
     return delta
   })
-  pdf.lines(deltas, first![0], first![1], [1, 1], 'F', true)
+  pdf.lines(deltas, first![0], first![1], [1, 1], style, true)
 }
 
 const star = (pdf: JsPDF, cx: number, cy: number, outer: number) => {
@@ -288,18 +292,143 @@ const drawMedal = (pdf: JsPDF, rank: number, cx: number, cy: number, k = 1) => {
 }
 
 /** Medidas do bloco de assinaturas (em mm), iguais no cálculo do layout e no desenho. */
-const SIGNATURE = { nameSize: 10, roleSize: 9, dateSize: 7.5, nameLine: 4.2, roleLine: 3.8, dateLine: 3.2 }
+const SIGNATURE = { nameSize: 10, roleSize: 9, nameLine: 4.2, roleLine: 3.8 }
+
+/**
+ * Carimbo de assinatura acima da linha, no modelo dos documentos assinados do IFSC: quadro com o
+ * símbolo e a sigla, selo com fitas e, à direita, cinco linhas de texto. Medidas em mm na escala 1;
+ * com três colunas o carimbo encolhe para caber.
+ */
+const STAMP = {
+  width: 56,
+  height: 14.8,
+  /** Espaço entre a base do carimbo (ponta das fitas) e a linha da assinatura. */
+  gap: 1.2,
+  frame: { width: 10.3, height: 12 },
+  seal: { cx: 9.9, cy: 9.5 },
+  textX: 14.5,
+  textSize: 6,
+  minTextSize: 4.5,
+  /** Linhas de base, a partir do topo do carimbo. */
+  baselines: [2.5, 6.3, 8.7, 11.2, 13.8],
+}
+
+interface Stamp {
+  /** Escala do desenho. */
+  k: number
+  fontSize: number
+  lines: string[]
+  /** Largura total (ícone e texto), usada para centrar o carimbo na coluna. */
+  width: number
+  /** Endereço aberto pelo clique nas linhas da verificação; null na prévia. */
+  url: string | null
+  preview: boolean
+}
 
 interface SignatureColumn {
   cx: number
   width: number
   name: string[]
   role: string[]
-  date: string[]
+  stamp: Stamp
 }
 
-/** Colunas de assinatura com os textos já quebrados (nome e cargo em até 2 linhas). */
-const signatureColumns = (pdf: JsPDF, signatures: CertificateView['issue']['signatures'], preview: boolean): SignatureColumn[] => {
+/** Textos do carimbo já medidos: a fonte diminui até caberem; o login longo termina em "…". */
+const measureStamp = (pdf: JsPDF, signature: CertificateView['issue']['signatures'][number], view: Pick<CertificateView, 'code' | 'preview'>, columnWidth: number): Stamp => {
+  const k = Math.min(1, (columnWidth - 4) / STAMP.width)
+  const available = (STAMP.width - STAMP.textX) * k
+  const preview = view.preview === true
+  const fixed = preview
+    ? ['Prévia sem validade', 'A assinatura eletrônica', 'é feita na emissão do', 'certificado válido.']
+    : ['Documento assinado eletronicamente', `Data: ${stampDateTime(signature.signedAt)}`, 'Verifique as assinaturas em', validationDisplayUrl()]
+  pdf.setFont('helvetica', 'normal')
+  pdf.setFontSize(STAMP.textSize * k)
+  const widest = Math.max(...fixed.map((line) => pdf.getTextWidth(line)))
+  const fontSize = Math.max(STAMP.minTextSize * k, Math.min(STAMP.textSize * k, (STAMP.textSize * k * available) / widest))
+  pdf.setFontSize(fontSize)
+  const login = signerLogin(signature.email) || signature.name
+  const lines = preview ? fixed : [fixed[0]!, fitLines(pdf, login, available, 1)[0] ?? '', fixed[1]!, fixed[2]!, fixed[3]!]
+  const textWidth = Math.min(available, Math.max(...lines.map((line) => pdf.getTextWidth(line))))
+  return { k, fontSize, lines, width: STAMP.textX * k + textWidth, url: preview ? null : validationUrl(view.code), preview }
+}
+
+/** Símbolo do IFSC: círculo vermelho e quadrados verdes em fileiras de 3, 2, 3 e 2. */
+const drawIfscSymbol = (pdf: JsPDF, x: number, y: number, cell: number, gap: number, gray: boolean) => {
+  const pitch = cell + gap
+  const rows = [3, 2, 3, 2]
+  rows.forEach((count, row) => {
+    for (let col = 0; col < count; col++) {
+      const cx = x + col * pitch
+      const cy = y + row * pitch
+      if (row === 0 && col === 0) {
+        pdf.setFillColor(...(gray ? MUTED : IFSC_RED))
+        pdf.circle(cx + cell / 2, cy + cell / 2, cell / 2, 'F')
+      } else {
+        pdf.setFillColor(...(gray ? STAMP_GRAY : IFSC_GREEN))
+        pdf.rect(cx, cy, cell, cell, 'F')
+      }
+    }
+  })
+}
+
+/** Selo com borda ondulada, anel duplo, miolo verde e duas fitas em V. */
+const drawSeal = (pdf: JsPDF, cx: number, cy: number, k: number, gray: boolean) => {
+  pdf.setDrawColor(...INK)
+  pdf.setFillColor(255, 255, 255)
+  pdf.setLineWidth(0.18 * k)
+  // Fitas atrás do selo.
+  for (const side of [-1, 1]) {
+    const point = (dx: number, dy: number): [number, number] => [cx + side * dx * k, cy + dy * k]
+    // Da base do selo até a ponta, com o corte em V embaixo.
+    polygon(pdf, [point(0.2, 1.4), point(1.7, 1.1), point(2.7, 5.3), point(1.85, 4.55), point(1.0, 5.3)], 'FD')
+  }
+  // Borda ondulada: lóbulos contornados e um disco branco por cima, que apaga os traços internos.
+  const lobes = 14
+  for (let i = 0; i < lobes; i++) {
+    const angle = (i / lobes) * Math.PI * 2
+    pdf.circle(cx + Math.cos(angle) * 2.45 * k, cy + Math.sin(angle) * 2.45 * k, 0.62 * k, 'FD')
+  }
+  pdf.circle(cx, cy, 2.5 * k, 'F')
+  pdf.setLineWidth(0.22 * k)
+  pdf.circle(cx, cy, 1.95 * k, 'S')
+  pdf.setFillColor(...(gray ? STAMP_GRAY : IFSC_GREEN))
+  pdf.circle(cx, cy, 1.45 * k, 'FD')
+}
+
+/** Carimbo centrado na coluna, com a base logo acima da linha da assinatura. */
+const drawStamp = (pdf: JsPDF, column: SignatureColumn, lineY: number) => {
+  const { stamp } = column
+  const { k } = stamp
+  const x0 = column.cx - stamp.width / 2
+  const y0 = lineY - STAMP.gap - STAMP.height * k
+  // Quadro com o símbolo e a sigla.
+  pdf.setDrawColor(...INK)
+  pdf.setLineWidth(0.3 * k)
+  pdf.setFillColor(255, 255, 255)
+  pdf.rect(x0, y0, STAMP.frame.width * k, STAMP.frame.height * k, 'S')
+  drawIfscSymbol(pdf, x0 + 1.15 * k, y0 + 0.75 * k, 1.45 * k, 0.32 * k, stamp.preview)
+  pdf.setTextColor(...(stamp.preview ? MUTED : INK))
+  pdf.setFont('helvetica', 'bold')
+  pdf.setFontSize(5.6 * k)
+  pdf.text('IFSC', x0 + 1.05 * k, y0 + 10.4 * k)
+  drawSeal(pdf, x0 + STAMP.seal.cx * k, y0 + STAMP.seal.cy * k, k, stamp.preview)
+  // Texto à direita, linha a linha (a prévia tem uma linha a menos e começa na segunda).
+  pdf.setFont('helvetica', 'normal')
+  pdf.setFontSize(stamp.fontSize)
+  pdf.setTextColor(...(stamp.preview ? MUTED : INK))
+  const baselines = stamp.preview ? STAMP.baselines.slice(1) : STAMP.baselines
+  const textX = x0 + STAMP.textX * k
+  stamp.lines.forEach((line, index) => pdf.text(line, textX, y0 + baselines[index]! * k))
+  if (stamp.url) {
+    // As duas últimas linhas ("Verifique…" e o endereço) abrem a validação deste certificado.
+    const top = y0 + (STAMP.baselines[3]! - 2.1) * k
+    pdf.link(textX, top, stamp.width - STAMP.textX * k, y0 + STAMP.height * k - top, { url: stamp.url })
+  }
+}
+
+/** Colunas de assinatura com os textos já quebrados (nome e cargo em até 2 linhas) e o carimbo medido. */
+const signatureColumns = (pdf: JsPDF, view: CertificateView): SignatureColumn[] => {
+  const { signatures } = view.issue
   const width = MAIN.right - MAIN.left
   const column = width / Math.max(1, signatures.length)
   return signatures.map((signature, index) => {
@@ -310,22 +439,25 @@ const signatureColumns = (pdf: JsPDF, signatures: CertificateView['issue']['sign
     pdf.setFont('helvetica', 'normal')
     pdf.setFontSize(SIGNATURE.roleSize)
     const role = fitLines(pdf, signature.role, textWidth, 2)
-    pdf.setFontSize(SIGNATURE.dateSize)
-    const date = fitLines(pdf, preview ? 'Assinatura eletrônica feita na emissão' : `Assinado eletronicamente em ${shortDateTime(signature.signedAt)}`, textWidth, 2)
-    return { cx: MAIN.left + column * index + column / 2, width: column, name, role, date }
+    const stamp = measureStamp(pdf, signature, view, column)
+    return { cx: MAIN.left + column * index + column / 2, width: column, name, role, stamp }
   })
 }
 
-/** Altura do bloco: da linha da assinatura até a base da última linha da coluna mais alta. */
+/** Altura do bloco abaixo da linha: da linha da assinatura até a base da última linha da coluna mais alta. */
 const signaturesHeight = (columns: SignatureColumn[]) =>
   columns.reduce((max, column) => Math.max(max,
     5 + (column.name.length - 1) * SIGNATURE.nameLine
-    + 4.5 + (column.role.length - 1) * SIGNATURE.roleLine
-    + 4.5 + (column.date.length - 1) * SIGNATURE.dateLine + 1), 0)
+    + 4.5 + (column.role.length - 1) * SIGNATURE.roleLine + 1), 0)
+
+/** Altura acima da linha: o carimbo mais alto e o espaço até ele. */
+const stampsHeight = (columns: SignatureColumn[]) =>
+  columns.reduce((max, column) => Math.max(max, STAMP.height * column.stamp.k + STAMP.gap), 0)
 
 const drawSignatures = (pdf: JsPDF, columns: SignatureColumn[], y: number) => {
   for (const column of columns) {
     const { cx } = column
+    drawStamp(pdf, column, y)
     const half = Math.min(28, column.width / 2 - 4)
     pdf.setDrawColor(...IFSC_GREEN)
     pdf.setLineWidth(0.4)
@@ -341,11 +473,6 @@ const drawSignatures = (pdf: JsPDF, columns: SignatureColumn[], y: number) => {
     pdf.setFontSize(SIGNATURE.roleSize)
     pdf.setLineHeightFactor(SIGNATURE.roleLine / (SIGNATURE.roleSize * PT))
     pdf.text(column.role, cx, cursor, { align: 'center' })
-    cursor += (column.role.length - 1) * SIGNATURE.roleLine + 4.5
-    pdf.setTextColor(...MUTED)
-    pdf.setFontSize(SIGNATURE.dateSize)
-    pdf.setLineHeightFactor(SIGNATURE.dateLine / (SIGNATURE.dateSize * PT))
-    pdf.text(column.date, cx, cursor, { align: 'center' })
   }
   pdf.setLineHeightFactor(1.15)
 }
@@ -409,8 +536,9 @@ const drawRevoked = (pdf: JsPDF, reason: string | null) => {
   pdf.setFontSize(54)
   pdf.text('REVOGADO', (MAIN.left + MAIN.right) / 2, 118, { align: 'center', angle: 18 })
   if (reason) {
-    pdf.setFontSize(9)
-    pdf.text(fitLines(pdf, `Motivo: ${reason}`, MAIN.right - MAIN.left, 2), (MAIN.left + MAIN.right) / 2, 132, { align: 'center' })
+    // Logo abaixo do título, onde não há texto nem carimbo (no meio da página ficam os carimbos).
+    pdf.setFontSize(8.5)
+    pdf.text(fitLines(pdf, `Motivo da revogação: ${reason}`, MAIN.right - MAIN.left, 2), (MAIN.left + MAIN.right) / 2, 46, { align: 'center' })
   }
 }
 
@@ -429,21 +557,28 @@ interface CertificateLayout {
   lineHeight: number
   dateY: number
   signaturesY: number
+  /** Caixas dos carimbos de assinatura (mm), para a conferência de sobreposição. */
+  stamps: Array<{ x1: number; y1: number; x2: number; y2: number }>
 }
 
 const BODY_SIZES = [12.5, 12, 11.5, 11, 10.5, 10, 9.5, 9]
 const DATE = { size: 11, line: 4.8 }
 
+/** Folga entre a base da data e o topo dos carimbos. */
+const STAMP_CLEARANCE = 4
+
 /**
  * Layout que cabe na página: o primeiro que deixa as assinaturas acima do rodapé, reduzindo a fonte
  * do texto, depois aproximando data e assinaturas e, por fim, subindo o texto. Com textos curtos,
- * é sempre o layout padrão (12,5 pt, texto em 66 mm, assinaturas em 145 mm).
+ * é sempre o layout padrão (12,5 pt, texto em 66 mm, assinaturas em 145 mm). Entre a data e a linha
+ * das assinaturas sempre cabem os carimbos.
  */
-const chooseLayout = (pdf: JsPDF, runs: TextRun[], dateLines: number, signaturesHeightMm: number): CertificateLayout => {
+const chooseLayout = (pdf: JsPDF, runs: TextRun[], dateLines: number, signaturesHeightMm: number, stampsHeightMm: number): Omit<CertificateLayout, 'stamps'> => {
   const width = MAIN.right - MAIN.left
   const dateHeight = (dateLines - 1) * DATE.line
-  const gaps = [{ date: 14, minDate: 118, signatures: 18, minSignatures: 145 }, { date: 10, minDate: 0, signatures: 13, minSignatures: 0 }]
-  let last: CertificateLayout | null = null
+  const stampGap = stampsHeightMm + STAMP_CLEARANCE
+  const gaps = [{ date: 14, minDate: 118, signatures: Math.max(18, stampGap), minSignatures: 145 }, { date: 10, minDate: 0, signatures: Math.max(13, stampGap), minSignatures: 0 }]
+  let last: Omit<CertificateLayout, 'stamps'> | null = null
   for (const bodyTop of [66, 54]) {
     for (const bodySize of BODY_SIZES) {
       const lineHeight = bodySize * 0.576
@@ -483,8 +618,15 @@ const renderCertificate = (pdf: JsPDF, view: CertificateView, assets: Certificat
   pdf.setFont('helvetica', 'normal')
   pdf.setFontSize(DATE.size)
   const dateLines = fitLines(pdf, `${city}, ${longDate(view.issue.createdAt)}.`, MAIN.right - MAIN.left, 2)
-  const columns = signatureColumns(pdf, view.issue.signatures, view.preview === true)
-  const layout = chooseLayout(pdf, runs, dateLines.length, signaturesHeight(columns))
+  const columns = signatureColumns(pdf, view)
+  const chosen = chooseLayout(pdf, runs, dateLines.length, signaturesHeight(columns), stampsHeight(columns))
+  const layout: CertificateLayout = {
+    ...chosen,
+    stamps: columns.map(({ cx, stamp }) => {
+      const y2 = chosen.signaturesY - STAMP.gap
+      return { x1: cx - stamp.width / 2, x2: cx + stamp.width / 2, y1: y2 - STAMP.height * stamp.k, y2 }
+    }),
+  }
 
   pdf.setTextColor(...INK)
   pdf.setFontSize(layout.bodySize)

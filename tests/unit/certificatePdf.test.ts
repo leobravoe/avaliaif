@@ -5,7 +5,7 @@ import type { CertificateView } from '../../frontend/src/certificates/view.ts'
 
 /** Caixa ocupada por um elemento da página, em mm. */
 interface Box {
-  kind: 'text' | 'line' | 'image'
+  kind: 'text' | 'line' | 'image' | 'stamp'
   label: string
   x1: number
   y1: number
@@ -56,6 +56,7 @@ const render = (view: CertificateView) => {
     return addImage(...args)
   }) as typeof pdf.addImage
   const layout = renderCertificate(pdf, view, { logo: PIXEL, qr: view.preview ? null : PIXEL, GState }, () => { recording = false })
+  layout.stamps.forEach((stamp, index) => boxes.push({ kind: 'stamp', label: `carimbo ${index + 1}`, ...stamp }))
   return { boxes, layout, output: pdf.output('arraybuffer') }
 }
 
@@ -64,11 +65,17 @@ const overlaps = (a: Box, b: Box) =>
 
 const inBand = (box: Box) => box.x2 <= BAND
 
+const contains = (outer: Box, inner: Box) =>
+  inner.x1 >= outer.x1 - EPSILON && inner.x2 <= outer.x2 + EPSILON && inner.y1 >= outer.y1 - EPSILON && inner.y2 <= outer.y2 + EPSILON
+
 /** Confere que nada se sobrepõe e que tudo fica na sua área. Devolve os problemas encontrados. */
 const problems = (boxes: Box[]) => {
   const found: string[] = []
   const describe = (box: Box) => `${box.kind} "${box.label.slice(0, 40)}" [${box.x1.toFixed(1)}, ${box.y1.toFixed(1)}, ${box.x2.toFixed(1)}, ${box.y2.toFixed(1)}]`
   const texts = boxes.filter((box) => box.kind === 'text')
+  for (const box of boxes.filter((item) => item.kind === 'stamp')) {
+    if (box.x1 < MAIN.left - EPSILON || box.x2 > MAIN.right + EPSILON) found.push(`carimbo fora da área branca: ${describe(box)}`)
+  }
   for (const box of texts) {
     if (inBand(box)) {
       if (box.x1 < 0 || box.y1 < 0 || box.y2 > PAGE.height) found.push(`fora da faixa: ${describe(box)}`)
@@ -82,7 +89,13 @@ const problems = (boxes: Box[]) => {
     for (let j = i + 1; j < boxes.length; j++) {
       const a = boxes[i]!
       const b = boxes[j]!
+      // Carimbos não podem encostar uns nos outros; textos dentro do próprio carimbo são dele.
+      if (a.kind === 'stamp' && b.kind === 'stamp') {
+        if (overlaps(a, b)) found.push(`${describe(a)} × ${describe(b)}`)
+        continue
+      }
       if (a.kind !== 'text' && b.kind !== 'text') continue
+      if ((a.kind === 'stamp' && contains(a, b)) || (b.kind === 'stamp' && contains(b, a))) continue
       if (inBand(a) && inBand(b) && a.kind === 'text' && b.kind === 'text') continue
       if (overlaps(a, b)) found.push(`${describe(a)} × ${describe(b)}`)
     }
@@ -186,6 +199,47 @@ describe('layout do PDF do certificado', () => {
     const footer = boxes.find((box) => box.label.startsWith('Código de verificação'))!
     expect(problems([...boxes, { ...footer, label: 'cópia', x1: footer.x1 + 1, x2: footer.x2 + 1 }])).not.toEqual([])
     expect(problems([{ kind: 'text', label: 'largo', x1: MAIN.left, x2: MAIN.right + 2, y1: 100, y2: 104 }])).not.toEqual([])
+  })
+
+  it('cada assinatura tem um carimbo logo acima da própria linha, abaixo da data', () => {
+    for (const [, certificate] of cases) {
+      const { boxes, layout } = render(certificate)
+      const stamps = boxes.filter((box) => box.kind === 'stamp')
+      expect(stamps).toHaveLength(certificate.issue.signatures.length)
+      const date = boxes.find((box) => box.kind === 'text' && /de \d{4}\.$/.test(box.label) && box.x2 > MAIN.right - 1)!
+      for (const stamp of stamps) {
+        expect(stamp.y2).toBeLessThan(layout.signaturesY)
+        expect(stamp.y2).toBeGreaterThan(layout.signaturesY - 2)
+        expect(stamp.y1).toBeGreaterThan(date.y2)
+        expect(stamp.y2 - stamp.y1).toBeGreaterThan(12)
+      }
+    }
+  })
+
+  it('o carimbo traz o login, a data com fuso e o endereço inteiro, com link para a validação', () => {
+    const { boxes, output } = render(view({}, { signatures: [signature(0), signature(1), signature(2)] }))
+    const labels = boxes.filter((box) => box.kind === 'text').map((box) => box.label)
+    expect(labels.filter((label) => label === 'Documento assinado eletronicamente')).toHaveLength(3)
+    expect(labels).toContain('servidor0')
+    expect(labels).toContain('Data: 08/12/2026 14:30:00-0300')
+    expect(labels.filter((label) => label === 'leobravoe.github.io/validar')).toHaveLength(3)
+    expect(labels.some((label) => /^Assinado eletronicamente em/.test(label))).toBe(false)
+    const pdf = new TextDecoder('latin1').decode(output)
+    expect(pdf.match(/\/URI \(https:\/\/leobravoe\.github\.io\/validar\?codigo=ABCD2345EFGH\)/g)).toHaveLength(3)
+  })
+
+  it('na prévia, o carimbo não tem data, login nem link', () => {
+    const { boxes, output } = render(view({ preview: true, code: 'PREVIA-x' }))
+    const labels = boxes.filter((box) => box.kind === 'text').map((box) => box.label)
+    expect(labels).toContain('Prévia sem validade')
+    expect(labels.some((label) => label.startsWith('Data:') || label === 'servidor0' || label.includes('github.io/validar'))).toBe(false)
+    expect(new TextDecoder('latin1').decode(output)).not.toContain('/URI')
+  })
+
+  it('a conferência acusa texto sobre o carimbo', () => {
+    const { boxes } = render(view())
+    const stamp = boxes.find((box) => box.kind === 'stamp')!
+    expect(problems([...boxes, { kind: 'text', label: 'invasor', x1: stamp.x1 - 3, x2: stamp.x1 + 3, y1: stamp.y1 + 1, y2: stamp.y1 + 3 }])).not.toEqual([])
   })
 
   it('textos curtos usam o layout padrão', () => {

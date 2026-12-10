@@ -15,6 +15,8 @@ import {
   planCertificates,
   publishedCertificates,
   signatureLine,
+  signerLogin,
+  stampDateTime,
   validateCertificateSettings,
   type ProjectReview,
 } from '@avaliaif/shared'
@@ -143,6 +145,16 @@ describe('texto do certificado', () => {
     expect(campusLabel('campus Gaspar')).toBe('Câmpus Gaspar')
     expect(campusLabel('')).toBe('')
     expect(signatureLine({ name: 'Ana Souza', role: 'Professora', signedAt: day })).toBe('Assinado eletronicamente por Ana Souza, Professora, em 07/12/2026, às 20h30.')
+  })
+
+  it('carimbo: data com segundos e fuso de Brasília, e login do e-mail', () => {
+    expect(stampDateTime(new Date('2026-12-08T17:30:12Z'))).toBe('08/12/2026 14:30:12-0300')
+    // Perto da meia-noite UTC, a data é a do dia anterior em Brasília.
+    expect(stampDateTime(new Date('2026-12-08T02:05:09Z'))).toBe('07/12/2026 23:05:09-0300')
+    expect(stampDateTime(new Date('2026-01-01T03:00:00Z'))).toBe('01/01/2026 00:00:00-0300')
+    expect(signerLogin('leonardo.bravo@ifsc.edu.br')).toBe('leonardo.bravo')
+    expect(signerLogin(' Ana@IFSC.edu.br ')).toBe('Ana')
+    expect(signerLogin('')).toBe('')
   })
 })
 

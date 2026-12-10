@@ -283,6 +283,24 @@ const shortDateTime = (date: Date): string => {
   return `${part('day')}/${part('month')}/${part('year')}, às ${part('hour')}h${part('minute')}`
 }
 
+/**
+ * Data do carimbo de assinatura, no formato dos documentos assinados do IFSC: `08/12/2026 14:30:12-0300`.
+ * O deslocamento vem do fuso de Brasília na própria data.
+ */
+const stampDateTime = (date: Date): string => {
+  const parts = new Intl.DateTimeFormat('pt-BR', {
+    timeZone: TIME_ZONE, day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false, timeZoneName: 'longOffset',
+  }).formatToParts(date)
+  const part = (type: string) => parts.find((item) => item.type === type)?.value ?? ''
+  // "GMT-03:00" → "-0300"; "GMT" (deslocamento zero) → "+0000".
+  const offset = /([+-])(\d{2}):?(\d{2})/.exec(part('timeZoneName'))
+  const zone = offset ? `${offset[1]}${offset[2]}${offset[3]}` : '+0000'
+  return `${part('day')}/${part('month')}/${part('year')} ${part('hour')}:${part('minute')}:${part('second')}${zone}`
+}
+
+/** Login mostrado no carimbo: a parte do e-mail antes do @ (`ana.souza`). */
+const signerLogin = (email: string): string => email.trim().split('@')[0] ?? ''
+
 const sameDay = (a: Date, b: Date) => longDate(a) === longDate(b)
 
 /** "de 1º de dezembro a 7 de dezembro de 2026", ou "em 7 de dezembro de 2026". */
@@ -384,6 +402,8 @@ export {
   planCertificates,
   longDate,
   shortDateTime,
+  stampDateTime,
+  signerLogin,
   certificatePeriod,
   rankLabel,
   campusLabel,
