@@ -1,39 +1,45 @@
 import { signerLogin, stampDateTime } from '@avaliaif/shared'
+import { SEAL, STAMP_GEOMETRY, SYMBOL_ROWS } from '../../certificates/stampGeometry.ts'
 
 /** Cores do carimbo no PDF (verde e vermelho do símbolo do IFSC). */
 const GREEN = '#359830'
 const RED = '#c8191e'
 const INK = '#212529'
 
-/** Fileiras do símbolo do IFSC: círculo vermelho e quadrados verdes em 3, 2, 3 e 2. */
-const SYMBOL = [3, 2, 3, 2].flatMap((count, row) => Array.from({ length: count }, (_, col) => ({ row, col })))
 const LOBES = Array.from({ length: 14 }, (_, index) => (index / 14) * Math.PI * 2)
-const SEAL = { cx: 9.9, cy: 9.5 }
+const G = STAMP_GEOMETRY
+const ICON_WIDTH = G.seal.cx + G.seal.outer
+/** Elementos do símbolo nas proporções da marca, por fileira e coluna. */
+const SYMBOL = SYMBOL_ROWS.flatMap((count, row) => Array.from({ length: count }, (_, col) => ({ row, col })))
 
-/** Ícone do carimbo (quadro com o símbolo e o selo), com as medidas do PDF em mm. */
-const StampIcon = () => (
-  <svg viewBox="-0.2 -0.2 13.2 15.2" className="h-14 w-auto shrink-0" aria-hidden focusable="false">
-    <rect x="0" y="0" width="10.3" height="12" fill="#fff" stroke={INK} strokeWidth="0.3" />
-    {SYMBOL.map(({ row, col }) => {
-      const x = 1.15 + col * 1.77
-      const y = 0.75 + row * 1.77
-      return row === 0 && col === 0
-        ? <circle key="c" cx={x + 0.725} cy={y + 0.725} r="0.725" fill={RED} />
-        : <rect key={`${row}-${col}`} x={x} y={y} width="1.45" height="1.45" fill={GREEN} />
-    })}
-    <text x="1.05" y="10.4" fontSize="2" fontWeight="700" fontFamily="Helvetica, Arial, sans-serif" fill={INK}>IFSC</text>
-    <g stroke={INK} strokeWidth="0.18" fill="#fff">
-      {[-1, 1].map((side) => {
-        const point = (dx: number, dy: number) => `${SEAL.cx + side * dx},${SEAL.cy + dy}`
-        return <polygon key={side} points={[point(0.2, 1.4), point(1.7, 1.1), point(2.7, 5.3), point(1.85, 4.55), point(1, 5.3)].join(' ')} />
+/** Ícone do carimbo (quadro com o símbolo e o selo), com a mesma geometria do PDF, em mm. */
+const StampIcon = () => {
+  const { symbol, seal } = G
+  const k = seal.scale
+  return (
+    <svg viewBox={`-0.2 -0.2 ${ICON_WIDTH + 0.4} ${G.height + 0.4}`} className="h-16 w-auto shrink-0" aria-hidden focusable="false">
+      <rect x="0" y="0" width={G.frame.width} height={G.frame.height} fill="#fff" stroke={INK} strokeWidth="0.3" />
+      {SYMBOL.map(({ row, col }) => {
+        const x = symbol.x + col * symbol.pitch
+        const y = symbol.y + row * symbol.pitch
+        return row === 0 && col === 0
+          ? <circle key="c" cx={x + symbol.cell / 2} cy={y + symbol.cell / 2} r={symbol.circleRadius} fill={RED} />
+          : <rect key={`${row}-${col}`} x={x} y={y} width={symbol.cell} height={symbol.cell} fill={GREEN} />
       })}
-      {LOBES.map((angle) => <circle key={angle} cx={SEAL.cx + Math.cos(angle) * 2.45} cy={SEAL.cy + Math.sin(angle) * 2.45} r="0.62" />)}
-      <circle cx={SEAL.cx} cy={SEAL.cy} r="2.5" stroke="none" />
-      <circle cx={SEAL.cx} cy={SEAL.cy} r="1.95" strokeWidth="0.22" />
-      <circle cx={SEAL.cx} cy={SEAL.cy} r="1.45" fill={GREEN} />
-    </g>
-  </svg>
-)
+      <text x={G.ifsc.x} y={G.ifsc.baseline} fontSize={(G.ifsc.size * 25.4) / 72} fontWeight="700" fontFamily="Helvetica, Arial, sans-serif" fill={INK}>IFSC</text>
+      <g stroke={INK} strokeWidth={0.18 * k} fill="#fff">
+        {[-1, 1].map((side) => {
+          const point = (dx: number, dy: number) => `${seal.cx + side * dx * k},${seal.cy + dy * k}`
+          return <polygon key={side} points={[point(0.2, 1.4), point(1.7, 1.1), point(2.7, SEAL.ribbonTip), point(1.85, SEAL.ribbonTip - 0.75), point(1, SEAL.ribbonTip)].join(' ')} />
+        })}
+        {LOBES.map((angle) => <circle key={angle} cx={seal.cx + Math.cos(angle) * SEAL.lobeOrbit * k} cy={seal.cy + Math.sin(angle) * SEAL.lobeOrbit * k} r={SEAL.lobeRadius * k} />)}
+        <circle cx={seal.cx} cy={seal.cy} r={2.5 * k} stroke="none" />
+        <circle cx={seal.cx} cy={seal.cy} r={1.95 * k} strokeWidth={0.22 * k} />
+        <circle cx={seal.cx} cy={seal.cy} r={1.45 * k} fill={GREEN} />
+      </g>
+    </svg>
+  )
+}
 
 interface SignatureStampProps {
   signature: { name: string; role: string; email: string; signedAt: Date }
