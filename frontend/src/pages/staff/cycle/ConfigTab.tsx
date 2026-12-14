@@ -21,6 +21,7 @@ import { useAsync } from '../../../hooks/useAsync.ts'
 import { Alert, Button, Card, Checkbox, Field, Fieldset, Input, Modal, Select, Textarea } from '../../../components/ui/index.tsx'
 import { ajudaCiclo } from '../../../help/ciclo.ts'
 import { fromLocalInput, toLocalInput } from '../../../utils/format.ts'
+import { criterionGuides, cycleGuides } from '../../../utils/fieldGuides.ts'
 import { deadlineQuotaHint } from '../../../services/quota.ts'
 import type { CycleContext } from './types.ts'
 import { CertificateSettingsFields } from './CertificatesPanel.tsx'
@@ -116,8 +117,8 @@ const ConfigTab = ({ context }: { context: CycleContext }) => {
 
       <Card title="Dados do ciclo" help={ajudaCiclo.configurarCiclo}>
         <Fieldset disabled={!editable} className="grid gap-4 sm:grid-cols-2">
-          <div className="sm:col-span-2"><Field label="Título *">{(id) => <Input id={id} value={form.title} maxLength={200} onChange={(e) => setForm({ ...form, title: e.target.value })} />}</Field></div>
-          <div className="sm:col-span-2"><Field label="Descrição e orientações" help={ajudaCiclo.descricao} helpNote={lockNote}>{(id) => <Textarea id={id} rows={4} value={form.description} maxLength={5000} onChange={(e) => setForm({ ...form, description: e.target.value })} />}</Field></div>
+          <div className="sm:col-span-2"><Field label="Título *" hint={cycleGuides.title.hint}>{(id, d) => <Input id={id} aria-describedby={d} value={form.title} maxLength={200} placeholder={cycleGuides.title.placeholder} onChange={(e) => setForm({ ...form, title: e.target.value })} />}</Field></div>
+          <div className="sm:col-span-2"><Field label="Descrição e orientações" help={ajudaCiclo.descricao} helpNote={lockNote}>{(id) => <Textarea id={id} rows={4} value={form.description} maxLength={5000} placeholder={cycleGuides.description.placeholder} onChange={(e) => setForm({ ...form, description: e.target.value })} />}</Field></div>
           <Field label="Abertura" help={ajudaCiclo.abertura} helpNote={lockNote}>{(id) => <Input id={id} type="datetime-local" value={form.startAt} onChange={(e) => setForm({ ...form, startAt: e.target.value })} />}</Field>
           <Field label="Prazo de encerramento" help={ajudaCiclo.prazo} helpNote={lockNote} hint={deadlineQuotaHint(form.endAt)}>{(id, d) => <Input id={id} aria-describedby={d} type="datetime-local" value={form.endAt} onChange={(e) => setForm({ ...form, endAt: e.target.value })} />}</Field>
         </Fieldset>
@@ -134,11 +135,11 @@ const ConfigTab = ({ context }: { context: CycleContext }) => {
           {form.criteria.map((criterion, index) => (
             <div key={index} className="grid gap-3 rounded-lg border border-slate-200 p-3 md:grid-cols-[2fr_1fr_1fr_auto]">
               <div className="space-y-2">
-                <Field label={`Critério ${index + 1}`}>{(id) => <Input id={id} value={criterion.name} maxLength={120} onChange={(e) => {
+                <Field label={`Critério ${index + 1}`}>{(id) => <Input id={id} value={criterion.name} maxLength={120} placeholder={criterionGuides.name} onChange={(e) => {
                   const name = e.target.value
                   setCriterion(index, editable && !lockedCriteria && cycle.criteria.every((item) => item.id !== criterion.id) ? { name, id: slugify(name) } : { name })
                 }} />}</Field>
-                <Field label="Descrição para o aluno" help={index === 0 ? ajudaCiclo.criterioDescricao : undefined}>{(id) => <Textarea id={id} rows={2} value={criterion.description} maxLength={1000} onChange={(e) => setCriterion(index, { description: e.target.value })} />}</Field>
+                <Field label="Descrição para o aluno" help={index === 0 ? ajudaCiclo.criterioDescricao : undefined}>{(id) => <Textarea id={id} rows={2} value={criterion.description} maxLength={1000} placeholder={criterionGuides.description} onChange={(e) => setCriterion(index, { description: e.target.value })} />}</Field>
               </div>
               <Field label="Peso" help={index === 0 ? ajudaCiclo.peso : undefined} hint={totalWeight ? `${((criterion.weight / totalWeight) * 100).toFixed(0)}% do total` : undefined}>{(id, d) => <Input id={id} aria-describedby={d} type="number" min={0} step="any" value={criterion.weight} onChange={(e) => setCriterion(index, { weight: Number(e.target.value) })} />}</Field>
               <Field label="Nota máxima" help={index === 0 ? ajudaCiclo.notaMaxima : undefined} helpNote={criteriaNote}>{(id) => <Input id={id} type="number" min={1} step="any" disabled={lockedCriteria} value={criterion.maxScore} onChange={(e) => setCriterion(index, { maxScore: Number(e.target.value) })} />}</Field>
@@ -160,7 +161,7 @@ const ConfigTab = ({ context }: { context: CycleContext }) => {
               <div key={index} className="grid grid-cols-[1fr_1fr_2fr] gap-2">
                 <Input aria-label="Início da faixa (%)" type="number" min={0} max={100} value={Math.round(band.min * 100)} onChange={(e) => setBand(index, { min: Number(e.target.value) / 100 })} />
                 <Input aria-label="Fim da faixa (%)" type="number" min={0} max={100} value={Math.round(band.max * 100)} onChange={(e) => setBand(index, { max: Number(e.target.value) / 100 })} />
-                <Input aria-label="Classificação" value={band.label} maxLength={60} onChange={(e) => setBand(index, { label: e.target.value })} />
+                <Input aria-label="Classificação" value={band.label} maxLength={60} placeholder={criterionGuides.bandLabel} onChange={(e) => setBand(index, { label: e.target.value })} />
               </div>
             ))}
           </Fieldset>
@@ -232,7 +233,7 @@ const ConfigTab = ({ context }: { context: CycleContext }) => {
             <Button variant={editing ? 'primary' : 'secondary'} disabled={errors.length > 0} onClick={() => setConfirmOpen(true)}>{editing ? 'Validar e reabrir avaliações…' : 'Validar e abrir ciclo…'}</Button>
           </div>
           <div className="mt-4 flex flex-wrap items-end gap-2 border-t border-slate-200 pt-4">
-            <Field label="Salvar critérios, rubrica e regras como modelo" help={ajudaCiclo.salvarModelo}>{(id) => <Input id={id} value={templateName} placeholder="Nome do modelo" onChange={(e) => setTemplateName(e.target.value)} />}</Field>
+            <Field label="Salvar critérios, rubrica e regras como modelo" help={ajudaCiclo.salvarModelo}>{(id) => <Input id={id} value={templateName} maxLength={120} placeholder="Ex.: Projeto Integrador – apresentação final" onChange={(e) => setTemplateName(e.target.value)} />}</Field>
             <Button variant="ghost" busy={action.busy === 'template'} disabled={!templateName.trim()} onClick={() => void action.run('template', async () => {
               await saveTemplate(db, actor, { name: templateName.trim(), criteria: form.criteria, rubric: form.rubric, settings: form.settings })
               setTemplateName('')
@@ -303,7 +304,7 @@ const ConfigTab = ({ context }: { context: CycleContext }) => {
       }>
         <div className="space-y-3">
           <Field label="Novo prazo" hint={deadlineQuotaHint(extend.endAt)}>{(id, d) => <Input id={id} aria-describedby={d} type="datetime-local" value={extend.endAt} onChange={(e) => setExtend({ ...extend, endAt: e.target.value })} />}</Field>
-          <Field label="Justificativa (registrada na auditoria)">{(id) => <Textarea id={id} value={extend.reason} onChange={(e) => setExtend({ ...extend, reason: e.target.value })} />}</Field>
+          <Field label="Justificativa (registrada na auditoria)">{(id) => <Textarea id={id} value={extend.reason} placeholder="Ex.: apresentações adiadas por causa do feriado" onChange={(e) => setExtend({ ...extend, reason: e.target.value })} />}</Field>
           {action.error && <Alert tone="danger">{action.error}</Alert>}
         </div>
       </Modal>

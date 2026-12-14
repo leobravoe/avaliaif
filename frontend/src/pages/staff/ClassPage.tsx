@@ -47,6 +47,7 @@ import { JoinRequestsTab } from './JoinRequestsTab.tsx'
 import { phaseTone, toLocalInput, fromLocalInput, formatDateTime } from '../../utils/format.ts'
 import { deadlineQuotaHint } from '../../services/quota.ts'
 import { CLASS_TABS, classPath, useRouteTab } from '../../utils/routes.ts'
+import { classGuides, cycleGuides, studentGuides } from '../../utils/fieldGuides.ts'
 import { HelpVideo } from '../../components/ui/HelpVideo.tsx'
 import { ajudaCiclo } from '../../help/ciclo.ts'
 import { ajudaTurma } from '../../help/turma.ts'
@@ -137,7 +138,7 @@ const MembersTab = ({ classId }: { classId: string }) => {
             <Field label="E-mail institucional" error={single.email && !isStudentEmail(singleEmail) ? 'Use um e-mail @aluno.ifsc.edu.br.' : undefined}>
               {(id, d) => <Input id={id} aria-describedby={d} type="email" value={single.email} onChange={(e) => setSingle({ ...single, email: e.target.value })} placeholder="nome@aluno.ifsc.edu.br" />}
             </Field>
-            <Field label="Nome">{(id) => <Input id={id} value={single.name} onChange={(e) => setSingle({ ...single, name: e.target.value })} />}</Field>
+            <Field label="Nome" hint={studentGuides.name.hint}>{(id, d) => <Input id={id} aria-describedby={d} placeholder={studentGuides.name.placeholder} value={single.name} onChange={(e) => setSingle({ ...single, name: e.target.value })} />}</Field>
             <Button type="submit" busy={action.busy === 'import'} disabled={!isStudentEmail(singleEmail)}>Incluir</Button>
           </form>
         </Card>
@@ -306,7 +307,7 @@ const CyclesTab = ({ classId, classActive }: { classId: string; classActive: boo
       }>
         <div className="space-y-3">
           {action.error && <Alert tone="danger">{action.error}</Alert>}
-          <Field label="Título *">{(id) => <Input id={id} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="Apresentação dos projetos finais" />}</Field>
+          <Field label="Título *" hint={cycleGuides.title.hint}>{(id, d) => <Input id={id} aria-describedby={d} value={form.title} maxLength={200} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder={cycleGuides.title.placeholder} />}</Field>
           <Field label="Modelo de critérios" help={ajudaCiclo.modeloCriterios} hint="Os critérios padrão seguem a proposta: criatividade, qualidade técnica, usabilidade, apresentação e relevância.">
             {(id, d) => (
               <Select id={id} aria-describedby={d} value={form.templateId} onChange={(e) => setForm({ ...form, templateId: e.target.value })}>
@@ -330,7 +331,7 @@ const CyclesTab = ({ classId, classActive }: { classId: string; classActive: boo
         <div className="space-y-3">
           {action.error && <Alert tone="danger">{action.error}</Alert>}
           <p className="text-sm text-slate-600">Copia título, orientações, critérios, rubrica e opções. Avaliações e resultados não são copiados.</p>
-          <Field label="Título">{(id) => <Input id={id} value={dup.title} onChange={(e) => setDup({ ...dup, title: e.target.value })} />}</Field>
+          <Field label="Título" hint={cycleGuides.title.hint}>{(id, d) => <Input id={id} aria-describedby={d} maxLength={200} placeholder={cycleGuides.title.placeholder} value={dup.title} onChange={(e) => setDup({ ...dup, title: e.target.value })} />}</Field>
           <Field label="Turma de destino">{(id) => (
             <Select id={id} value={dup.targetClassId} onChange={(e) => setDup({ ...dup, targetClassId: e.target.value })}>
               {(classes.data ?? []).filter((item) => item.status === 'active').map((item) => <option key={item.id} value={item.id}>{item.name} ({item.year})</option>)}
@@ -509,7 +510,7 @@ const ClassPage = () => {
         })}>Duplicar</Button>
       }>
         <div className="space-y-3">
-          <Field label="Nome da nova turma">{(id) => <Input id={id} value={dupForm.name} onChange={(e) => setDupForm({ ...dupForm, name: e.target.value })} />}</Field>
+          <Field label="Nome da nova turma" hint={classGuides.name.hint}>{(id, d) => <Input id={id} aria-describedby={d} maxLength={120} placeholder={classGuides.name.placeholder} value={dupForm.name} onChange={(e) => setDupForm({ ...dupForm, name: e.target.value })} />}</Field>
           <Checkbox label="Copiar alunos ativos" checked={dupForm.copyMembers} onChange={(value) => setDupForm({ ...dupForm, copyMembers: value })} />
         </div>
       </Modal>
