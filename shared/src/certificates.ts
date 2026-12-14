@@ -333,6 +333,49 @@ interface CertificateTextInput {
   endAt: Date
 }
 
+/** Compara textos sem caixa, acentos, pontuação nem espaços extras. */
+const comparable = (value: string): string =>
+  value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR').replace(/[^a-z0-9]+/g, ' ').trim()
+
+/** "2º semestre", "2o sem." ou "2" viram "2"; o resto fica como foi escrito. */
+const semesterNumber = (semester: string): string => {
+  const value = semester.trim()
+  const match = /^(\d+)\s*(?:[º°o]|ª)?\s*(?:sem(?:estre)?\.?)?$/i.exec(value)
+  return match ? match[1]! : value
+}
+
+interface CertificateContext {
+  subject: string
+  course: string
+  /** Só o que distingue a turma; vazio quando ela só repetia disciplina, curso ou período. */
+  className: string
+  /** "2026/2" ou "2026"; vazio quando o nome da turma já traz o período. */
+  period: string
+}
+
+/**
+ * Dados da turma como entram no certificado, sem repetições: o nome da turma costuma ser escrito
+ * como "Disciplina - Curso - 2026/2", e o texto já cita cada um desses campos.
+ */
+const certificateContext = (input: { className: string; subject: string; course: string; year: number; semester: string }): CertificateContext => {
+  const subject = input.subject.trim().replace(/^(?:unidade curricular|disciplina)\s*:?\s+/i, '')
+  const course = input.course.trim().replace(/^curso\s*:?\s+/i, '')
+  const semester = semesterNumber(input.semester)
+  const periods = input.year
+    ? (semester ? ['/', '.', '-', ' ', ''].map((sep) => `${input.year}${sep}${semester}`) : [String(input.year)]).map(comparable)
+    : []
+  const repeated = new Set([comparable(subject), comparable(course), comparable(input.subject), comparable(input.course), ...periods].filter(Boolean))
+  const className = input.className
+    .split(/\s+[-–—|]\s+|\s*[()]\s*/)
+    .map((part) => part.trim().replace(/^[\s,;:.]+|[\s,;:]+$/g, ''))
+    .filter((part) => part && !repeated.has(comparable(part)))
+    .join(' - ')
+  const words = ` ${comparable(className)} `
+  const nameHasPeriod = periods.some((period) => words.includes(` ${period} `))
+  const period = input.year && !nameHasPeriod ? `${input.year}${semester ? `/${semester}` : ''}` : ''
+  return { subject, course, className, period }
+}
+
 interface TextRun {
   text: string
   bold?: boolean
@@ -358,12 +401,11 @@ const certificateText = (input: CertificateTextInput): TextRun[] => {
   runs.push({ text: ', com o projeto ' }, { text: `“${input.projectTitle.trim()}”`, bold: true })
   const team = teamLabel(input.projectTitle, input.teamName)
   if (team) runs.push({ text: team })
-  const subject = input.subject.trim()
-  const className = input.className.trim()
+  const { subject, course, className, period } = certificateContext(input)
   let context = subject ? `, na unidade curricular ${subject}` : ''
-  if (input.course.trim()) context += ` do curso ${input.course.trim()}`
-  if (className && className.toLocaleLowerCase('pt-BR') !== subject.toLocaleLowerCase('pt-BR')) context += `, turma ${className}`
-  if (input.year) context += ` (${input.year}${input.semester.trim() ? `/${input.semester.trim()}` : ''})`
+  if (course) context += ` do curso ${course}`
+  if (className) context += `, turma ${className}`
+  if (period) context += ` (${period})`
   runs.push({ text: `${context}, realizado ${certificatePeriod(input.startAt, input.endAt)}, no Instituto Federal de Santa Catarina` })
   const campus = campusLabel(input.campus)
   runs.push({ text: campus ? ` – ${campus}.` : '.' })
@@ -408,6 +450,7 @@ export {
   rankLabel,
   campusLabel,
   teamLabel,
+  certificateContext,
   certificateText,
   certificatePlainText,
   signatureLine,
@@ -422,4 +465,5 @@ export type {
   CertificateHolderDoc,
   CertificateTextInput,
   TextRun,
+  CertificateContext,
 }

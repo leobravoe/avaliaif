@@ -4,6 +4,7 @@ import { CheckCircle2, Download, ShieldX } from 'lucide-react'
 import {
   CERTIFICATE_SCOPE_LABELS,
   campusLabel,
+  certificateContext,
   certificatePeriod,
   formatCertificateCode,
   normalizeCertificateCode,
@@ -18,6 +19,12 @@ import { downloadCertificatePdf } from '../../certificates/pdf.ts'
 import { type CertificateView, certificateView, validationDisplayUrl } from '../../certificates/view.ts'
 import { SignatureStamp } from '../../components/certificates/SignatureStamp.tsx'
 import { Alert, Badge, Button, Field, Input, Spinner } from '../../components/ui/index.tsx'
+
+/** "Programação II · curso Técnico em Informática · turma 2º ano A · 2026/2", sem repetir campos. */
+const unitLabel = (issue: CertificateView['issue']): string => {
+  const { subject, course, className, period } = certificateContext(issue)
+  return [subject, course && `curso ${course}`, className && `turma ${className}`, period].filter(Boolean).join(' · ')
+}
 
 const Row = ({ label, children }: { label: string; children: ReactNode }) => (
   <div className="grid gap-1 border-t border-slate-100 py-2 sm:grid-cols-[12rem_1fr]">
@@ -51,7 +58,7 @@ const Result = ({ view }: { view: CertificateView }) => {
         </Row>
         <Row label="Projeto">{view.projectTitle}{teamLabel(view.projectTitle, view.teamName)}</Row>
         <Row label="Ciclo de avaliação">{issue.cycleTitle}</Row>
-        <Row label="Unidade curricular">{[issue.subject, issue.course && `curso ${issue.course}`, issue.className !== issue.subject && `turma ${issue.className}`, `${issue.year}/${issue.semester}`].filter(Boolean).join(' · ')}</Row>
+        <Row label="Unidade curricular">{unitLabel(issue)}</Row>
         <Row label="Período">{certificatePeriod(issue.startAt, issue.endAt)}</Row>
         <Row label="Instituição">Instituto Federal de Santa Catarina{campusLabel(issue.campus) ? ` – ${campusLabel(issue.campus)}` : ''}</Row>
         <Row label="Assinado eletronicamente por">
