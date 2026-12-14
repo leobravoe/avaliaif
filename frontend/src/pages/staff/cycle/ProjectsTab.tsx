@@ -10,6 +10,7 @@ import type { CycleContext } from './types.ts'
 import { ReleasePanel } from './ReleasePanel.tsx'
 import { entryUrl } from '../../../routing.ts'
 import { HelpVideo } from '../../../components/ui/HelpVideo.tsx'
+import { projectGuides } from '../../../utils/fieldGuides.ts'
 
 const emptyProject = (order: number): ProjectInput => ({
   title: '',
@@ -324,7 +325,7 @@ const ProjectsTab = ({ context }: { context: CycleContext }) => {
         {editing && (
           <div className="space-y-3">
             {action.error && <Alert tone="danger">{action.error}</Alert>}
-            <Field label="Título *">{(id) => <Input id={id} value={editing.form.title} maxLength={200} onChange={(e) => setEditing({ ...editing, form: { ...editing.form, title: e.target.value } })} />}</Field>
+            <Field label="Título *" hint={projectGuides.title.hint}>{(id, d) => <Input id={id} aria-describedby={d} value={editing.form.title} maxLength={200} placeholder={projectGuides.title.placeholder} onChange={(e) => setEditing({ ...editing, form: { ...editing.form, title: e.target.value } })} />}</Field>
             <Field label="Categoria" help={ajudaCiclo.categoria} hint={'Agrupa e compara os projetos nos resultados, como "Jogos" ou "Sistemas".'}>{(id) => (
               <>
                 <Input id={id} list="categorias-ciclo" value={editing.form.category ?? ''} maxLength={MAX_CATEGORY_LENGTH} placeholder={DEFAULT_PROJECT_CATEGORY} onChange={(e) => setEditing({ ...editing, form: { ...editing.form, category: e.target.value } })} />
@@ -332,16 +333,16 @@ const ProjectsTab = ({ context }: { context: CycleContext }) => {
               </>
             )}</Field>
             <div className="grid grid-cols-[2fr_1fr] gap-3">
-              <Field label="Nome da equipe">{(id) => <Input id={id} value={editing.form.teamName} maxLength={120} onChange={(e) => setEditing({ ...editing, form: { ...editing.form, teamName: e.target.value } })} />}</Field>
+              <Field label="Nome da equipe" hint={projectGuides.teamName.hint}>{(id, d) => <Input id={id} aria-describedby={d} value={editing.form.teamName} maxLength={120} placeholder={projectGuides.teamName.placeholder} onChange={(e) => setEditing({ ...editing, form: { ...editing.form, teamName: e.target.value } })} />}</Field>
               <Field label="Ordem" help={ajudaCiclo.ordem}>{(id) => <Input id={id} type="number" value={editing.form.order} onChange={(e) => setEditing({ ...editing, form: { ...editing.form, order: Math.round(Number(e.target.value)) } })} />}</Field>
             </div>
-            <Field label="Descrição">{(id) => <Textarea id={id} value={editing.form.description} maxLength={5000} onChange={(e) => setEditing({ ...editing, form: { ...editing.form, description: e.target.value } })} />}</Field>
+            <Field label="Descrição">{(id) => <Textarea id={id} value={editing.form.description} maxLength={5000} placeholder={projectGuides.description.placeholder} onChange={(e) => setEditing({ ...editing, form: { ...editing.form, description: e.target.value } })} />}</Field>
             {urlFields.map((key) => (
               <Field key={key} label={{ repositoryUrl: 'Link do repositório', applicationUrl: 'Link da aplicação', videoUrl: 'Link do vídeo', imageUrl: 'Imagem de apresentação (URL)' }[key]} error={validUrl(editing.form[key]) ? undefined : 'Use um endereço https://'}>
-                {(id, d) => <Input id={id} aria-describedby={d} type="url" value={editing.form[key]} onChange={(e) => setEditing({ ...editing, form: { ...editing.form, [key]: e.target.value.trim() } })} />}
+                {(id, d) => <Input id={id} aria-describedby={d} type="url" placeholder={projectGuides.urls[key]} value={editing.form[key]} onChange={(e) => setEditing({ ...editing, form: { ...editing.form, [key]: e.target.value.trim() } })} />}
               </Field>
             ))}
-            <Field label="Instruções complementares">{(id) => <Textarea id={id} value={editing.form.instructions} maxLength={5000} onChange={(e) => setEditing({ ...editing, form: { ...editing.form, instructions: e.target.value } })} />}</Field>
+            <Field label="Instruções complementares">{(id) => <Textarea id={id} value={editing.form.instructions} maxLength={5000} placeholder={projectGuides.instructions.placeholder} onChange={(e) => setEditing({ ...editing, form: { ...editing.form, instructions: e.target.value } })} />}</Field>
             <fieldset>
               <legend className="sr-only">Integrantes ({editing.form.memberEmails.length})</legend>
               {/* Rótulo visível fora da legenda: o "?" dentro dela entraria no nome do grupo. */}

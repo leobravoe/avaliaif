@@ -32,6 +32,7 @@ import { certificateView } from '../../../certificates/view.ts'
 import { Alert, Badge, Button, Card, Checkbox, Field, Input, Modal, Select, Spinner, Textarea } from '../../../components/ui/index.tsx'
 import { ajudaCiclo } from '../../../help/ciclo.ts'
 import { formatDateTime } from '../../../utils/format.ts'
+import { certificateGuides } from '../../../utils/fieldGuides.ts'
 import type { CycleContext } from './types.ts'
 
 /** Campos da configuração dos certificados, na Configuração (rascunho) e na aba Publicação. */
@@ -203,8 +204,8 @@ const CertificatesPanel = ({ context, activePublication }: { context: CycleConte
             <>
               <div className="grid gap-3 sm:grid-cols-2">
                 <Field label="Assinado por" hint="Nome da sua conta Google, conferido pelo sistema.">{(id, describedBy) => <Input id={id} aria-describedby={describedBy} value={signerName || '(conta sem nome)'} readOnly />}</Field>
-                <Field label="Cargo ou função *" hint='Aparece abaixo do nome, ex.: "Professor da unidade curricular".'>{(id, describedBy) => (
-                  <Input id={id} aria-describedby={describedBy} value={role} maxLength={120} onChange={(event) => setRole(event.target.value)} />
+                <Field label="Cargo ou função *" hint={certificateGuides.role.hint}>{(id, describedBy) => (
+                  <Input id={id} aria-describedby={describedBy} value={role} maxLength={120} placeholder={certificateGuides.role.placeholder} onChange={(event) => setRole(event.target.value)} />
                 )}</Field>
               </div>
               <div>
@@ -248,7 +249,7 @@ const CertificatesPanel = ({ context, activePublication }: { context: CycleConte
           {canSign && (
             <div className="flex flex-wrap items-end gap-2 rounded-lg border border-slate-200 p-3">
               <div className="min-w-60 flex-1">
-                <Field label="Seu cargo ou função para coassinar">{(id) => <Input id={id} value={role} maxLength={120} onChange={(event) => setRole(event.target.value)} />}</Field>
+                <Field label="Seu cargo ou função para coassinar" hint={certificateGuides.role.hint}>{(id, d) => <Input id={id} aria-describedby={d} value={role} maxLength={120} placeholder={certificateGuides.role.placeholder} onChange={(event) => setRole(event.target.value)} />}</Field>
               </div>
               <Button variant="secondary" busy={action.busy === 'coassinar'} disabled={!roleOk || !signerName} onClick={coSign}>Assinar também</Button>
             </div>
@@ -299,7 +300,7 @@ const CertificatesPanel = ({ context, activePublication }: { context: CycleConte
             {signedEmails.some((email) => !draftSigners.includes(email)) && (
               <Alert tone="pending">Quem já assinou e for desmarcado terá a assinatura retirada dos PDFs baixados daqui em diante.</Alert>
             )}
-            <Field label="Motivo (opcional, registrado na auditoria)">{(id) => <Input id={id} value={reason} maxLength={300} onChange={(event) => setReason(event.target.value)} />}</Field>
+            <Field label="Motivo (opcional, registrado na auditoria)">{(id) => <Input id={id} value={reason} maxLength={300} placeholder={certificateGuides.signersReason} onChange={(event) => setReason(event.target.value)} />}</Field>
             {action.error && <Alert tone="danger">{action.error}</Alert>}
           </div>
         )}
@@ -319,7 +320,7 @@ const CertificatesPanel = ({ context, activePublication }: { context: CycleConte
                 ? 'Todos os certificados desta emissão passam a constar como revogados na validação, com o motivo abaixo. Depois, você pode emitir de novo.'
                 : `O certificado de ${dialog.name} passa a constar como revogado na validação. Para emitir outro (ex.: com o nome corrigido), use "Revogar todos" e emita de novo.`}
             </p>
-            <Field label="Justificativa * (aparece na validação pública)">{(id) => <Textarea id={id} value={reason} maxLength={1000} onChange={(event) => setReason(event.target.value)} />}</Field>
+            <Field label="Justificativa * (aparece na validação pública)">{(id) => <Textarea id={id} value={reason} maxLength={1000} placeholder={certificateGuides.revokeReason} onChange={(event) => setReason(event.target.value)} />}</Field>
             {action.error && <Alert tone="danger">{action.error}</Alert>}
           </div>
         )}
