@@ -6,6 +6,7 @@ import {
   buildPublication,
   campusLabel,
   certificatePeriod,
+  certificateContext,
   certificatePlainText,
   competitionRanks,
   formatCertificateCode,
@@ -127,7 +128,7 @@ describe('texto do certificado', () => {
   }
   it('cita aluno, posição, ciclo, projeto, unidade curricular, período e câmpus', () => {
     expect(certificatePlainText(base)).toBe(
-      'Certificamos que MARIA DA SILVA obteve o 2º lugar no ciclo de avaliação de projetos “Feira de Projetos”, com o projeto “Horta Inteligente” (Equipe Verde), na unidade curricular Programação II do curso Técnico em Informática, turma INF 2026.2 (2026/2), realizado de 1º de dezembro de 2026 a 7 de dezembro de 2026, no Instituto Federal de Santa Catarina – Câmpus Florianópolis.',
+      'Certificamos que MARIA DA SILVA obteve o 2º lugar no ciclo de avaliação de projetos “Feira de Projetos”, com o projeto “Horta Inteligente” (Equipe Verde), na unidade curricular Programação II do curso Técnico em Informática, turma INF 2026.2, realizado de 1º de dezembro de 2026 a 7 de dezembro de 2026, no Instituto Federal de Santa Catarina – Câmpus Florianópolis.',
     )
   })
 
@@ -137,6 +138,27 @@ describe('texto do certificado', () => {
     expect(text).not.toContain('turma')
     expect(text).not.toContain('(equipe')
     expect(text).toMatch(/Câmpus São José\.$/)
+  })
+
+  it('não repete disciplina, curso nem período escritos no nome da turma', () => {
+    const text = certificatePlainText({
+      ...base, className: 'Projeto Integrador II - Técnico em Informática Integrado ao Ensino Médio - 2026/2',
+      subject: 'Projeto Integrador II', course: 'Técnico em Informática Integrado ao Ensino Médio',
+    })
+    expect(text).toContain('na unidade curricular Projeto Integrador II do curso Técnico em Informática Integrado ao Ensino Médio (2026/2), realizado')
+    expect(text).not.toContain('turma')
+    expect(text.match(/2026\/2/g)).toHaveLength(1)
+  })
+
+  it('limpa o nome da turma e normaliza curso, disciplina e semestre', () => {
+    const context = (className: string, extra: Partial<typeof base> = {}) => certificateContext({ ...base, className, ...extra })
+    expect(context('Programação II – 2º ano A (2026/2)')).toEqual({ subject: 'Programação II', course: 'Técnico em Informática', className: '2º ano A', period: '2026/2' })
+    expect(context('2º ano A', { semester: '2º semestre' }).period).toBe('2026/2')
+    expect(context('2º ano A', { semester: '' }).period).toBe('2026')
+    expect(context('2º ano A 2026', { semester: '' }).period).toBe('')
+    expect(context('TÉCNICO EM INFORMÁTICA | 2026.2').className).toBe('')
+    expect(context('2º ano A', { course: 'Curso Técnico em Informática', subject: 'Disciplina: Programação II' })).toMatchObject({ course: 'Técnico em Informática', subject: 'Programação II' })
+    expect(context('Informática 2º ano').className).toBe('Informática 2º ano')
   })
 
   it('datas no fuso de Brasília, câmpus e assinatura', () => {

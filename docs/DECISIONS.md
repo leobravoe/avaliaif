@@ -392,6 +392,14 @@ Os campos, cards, indicadores e modais com regra não óbvia ganham um botão "?
 - **Textos por área, perto das telas:** os tópicos ficam em `frontend/src/help/` (ciclo, turma, aluno) e cada página importa os seus, então os textos vão para o chunk dela e não para o do login. Números e padrões vêm das constantes de `shared`; nomes e resumos das visibilidades passaram a `VISIBILITY_LABELS` e `VISIBILITY_SUMMARIES`, antes repetidos em quatro arquivos. O teste `help.test.ts` exige texto, títulos únicos, relacionados existentes, nenhum e-mail ou valor quebrado e o uso de cada tópico em alguma tela.
 - **Sem custo de cota:** os textos são estáticos; abrir a ajuda não lê nem grava no Firestore.
 
+## 14/12/2026 — Texto do certificado sem repetir os dados da turma
+
+Ao montar a frase do certificado e a linha "Unidade curricular" de `/validar`, `certificateContext` (em `shared/src/certificates.ts`) tira do nome da turma os trechos que repetem a disciplina, o curso ou o período. Também omite o "(ano/semestre)" quando o nome já traz o período. Além disso, retira os prefixos "Curso", "Disciplina" e "Unidade curricular" e converte semestres como "2º semestre" em "2".
+
+Motivo: um certificado saiu com "turma Projeto Integrador II - Técnico em Informática Integrado ao Ensino Médio - 2026/2 (2026/2)", porque o nome da turma repetia campos que a frase já cita. As dicas dos formulários evitam o erro em dados novos, e esta limpeza corrige os dados já gravados.
+
+Consequência: a emissão guarda os dados, e não a frase, por isso o PDF baixado de novo e a página de validação de emissões antigas passam a sair sem a repetição. Nenhum dado gravado muda, e o código continua válido. Um trecho do nome que não repete exatamente outro campo (por exemplo, "Informática 2º ano") continua aparecendo.
+
 ## 09/12/2026 — Carimbo de assinatura nos certificados, no modelo dos documentos do IFSC
 
 Cada assinatura do certificado ganha, acima da linha, um carimbo no formato dos documentos assinados do IFSC: quadro com o símbolo e a sigla IFSC, selo com fitas e cinco linhas de texto ("Documento assinado eletronicamente", login, data com segundos e fuso, "Verifique as assinaturas em" e o endereço de validação). Motivo: dar ao certificado a aparência já familiar dos documentos assinados da instituição, pedida pelo responsável. Consequências:
